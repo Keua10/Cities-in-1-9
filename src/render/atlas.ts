@@ -49,6 +49,7 @@ export const SHADE_CELL_COUNT = MAX_HEIGHT + 1;
  *   25 ~ 40  도로 16칸 (코드) — 연결 마스크 0~15 가 그대로 셀 번호
  *   41 ~ 46  지구 6칸  (코드) — (주거·상업·공업) x (도로 미접함·접함)
  *   47 ~ 48  시설 2칸  (코드) — 3.3단계. Build.Civic 칸의 윗면 (도로 미접함·접함)
+ *   49 ~ 112 단차 테두리 64칸 (코드) — 이웃과의 높이 관계 마스크(EdgeBit)가 그대로 번호
  */
 export const ROAD_CELL_BASE = SHADE_BASE + SHADE_CELL_COUNT;
 export const ROAD_CELL_COUNT = 16;
@@ -57,7 +58,40 @@ export const ZONE_CELL_COUNT = 6;
 /** 3.3단계: 시설이 깔고 앉은 칸(Build.Civic)의 윗면. 회색 포장. */
 export const CIVIC_CELL_BASE = ZONE_CELL_BASE + ZONE_CELL_COUNT;
 export const CIVIC_CELL_COUNT = 2;
-export const ATLAS_CELL_COUNT = CIVIC_CELL_BASE + CIVIC_CELL_COUNT;
+/**
+ * 단차 테두리. 윗면 위에 한 장 더 덮는 반투명 셀이다(고도 음영과 같은 방식).
+ *
+ * 아이소메트릭에서 **앞쪽이 높아지는 단차는 절벽 면이 카메라 반대쪽을 향해서
+ * 보이지 않는다.** 높은 칸이 낮은 칸을 그냥 16px 덮을 뿐이라, 화면에서는 같은
+ * 색 풀밭이 살짝 어긋난 것으로만 읽혔다. 그래서 칸마다 이웃과의 높이 관계를
+ * 6비트로 묶어 테두리를 그린다.
+ *
+ *   뒤쪽 이웃이 더 낮다 → 내 뒤쪽 변에 어두운 윤곽 + 밝은 턱 (보이지 않는 절벽 대신)
+ *   뒤쪽 이웃이 더 높다 → 내 뒤쪽 변에 그림자 (이웃의 절벽이 내 땅에 닿는 자리)
+ *   앞쪽 이웃이 더 낮다 → 내 앞쪽 변에 밝은 턱 (절벽 윗모서리를 윗면과 떼어 놓는다)
+ */
+export const EdgeBit = {
+  /** +tx (오른쪽 아래) 이웃이 낮다 */
+  FrontXLower: 1,
+  /** +ty (왼쪽 아래) 이웃이 낮다 */
+  FrontYLower: 2,
+  /** -tx (왼쪽 위) 이웃이 낮다 */
+  BackXLower: 4,
+  /** -ty (오른쪽 위) 이웃이 낮다 */
+  BackYLower: 8,
+  /** -tx 이웃이 높다 */
+  BackXHigher: 16,
+  /** -ty 이웃이 높다 */
+  BackYHigher: 32,
+} as const;
+export const EDGE_CELL_BASE = CIVIC_CELL_BASE + CIVIC_CELL_COUNT;
+export const EDGE_CELL_COUNT = 64;
+export const ATLAS_CELL_COUNT = EDGE_CELL_BASE + EDGE_CELL_COUNT;
+
+/** 단차 테두리 셀. mask 가 0 이면 쓰지 않는다(사각형을 만들지 않는다). */
+export function edgeCell(mask: number): number {
+  return EDGE_CELL_BASE + (mask & 63);
+}
 
 /** 고도 h 에 해당하는 음영 셀. 0 이면 음영 자체가 없다. */
 export function shadeCellFor(height: number): number {
@@ -113,11 +147,15 @@ export async function loadTileAtlas(): Promise<TileAtlas> {
   if (!ctx) throw new Error('2D 캔버스를 만들 수 없습니다');
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(source, 0, 0);
+  normalizeTerrainTops(ctx);
+  shadeWallCells(ctx);
   drawIsometricTerrainDetails(ctx);
+  drawTerrainGrid(ctx);
   drawShadeCells(ctx);
   drawRoadCells(ctx);
   drawZoneCells(ctx);
   drawCivicCells(ctx);
+  drawEdgeCells(ctx);
 
   const texture = Texture.from(canvas);
   texture.source.scaleMode = 'nearest';
@@ -166,18 +204,189 @@ async function loadImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
-/** 고도 음영: 높을수록 밝다. 고도 0 은 아예 그리지 않으므로 비워 둔다. */
+/**
+ * 고도 음영: 높을수록 밝다. 고도 0 은 아예 그리지 않으므로 비워 둔다.
+ *
+ * 예전 값(단계당 3.8%)은 이웃 두 칸을 나란히 놓아도 눈으로 구분이 안 됐다.
+ * 단계당 6.5% 로 올리고, 산꼭대기가 하얗게 뜨지 않도록 0.42 에서 자른다.
+ */
+const SHADE_PER_LEVEL = 0.065;
+const SHADE_MAX = 0.42;
 function drawShadeCells(ctx: CanvasRenderingContext2D): void {
   for (let h = 1; h <= MAX_HEIGHT; h++) {
-    const index = SHADE_BASE + h;
-    const ox = (index % ATLAS_COLUMNS) * ATLAS_CELL_W + ATLAS_PAD;
-    const oy = Math.floor(index / ATLAS_COLUMNS) * ATLAS_CELL_H + ATLAS_PAD;
+    const { ox, oy } = cellOrigin(SHADE_BASE + h);
+    const alpha = Math.min(SHADE_MAX, SHADE_PER_LEVEL * h);
+    ctx.fillStyle = `rgba(255, 246, 214, ${alpha.toFixed(3)})`;
+    fillDiamondRows(ctx, ox, oy);
+  }
+}
+
+/* ---------------------------------------------------------------- *
+ * 단차 구분
+ * ---------------------------------------------------------------- */
+
+/**
+ * 메시가 정확히 맞물리는 다이아몬드의 y 행 가로 범위 [left, right] (양 끝 포함).
+ * clearOutsideDiamond 와 같은 모양이다. 이 모양끼리는 이웃 타일과 틈 없이 맞물린다.
+ */
+function diamondRow(y: number): [number, number] {
+  const inset = y < TILE_HH ? TILE_HW - y * 2 - 1 : (y - TILE_HH) * 2 + 1;
+  return [inset, TILE_W - inset - 1];
+}
+
+function fillDiamondRows(ctx: CanvasRenderingContext2D, ox: number, oy: number): void {
+  for (let y = 0; y < TILE_H; y++) {
+    const [l, r] = diamondRow(y);
+    ctx.fillRect(ox + l, oy + y, r - l + 1, 1);
+  }
+}
+
+/**
+ * 지형 윗면을 맞물리는 다이아몬드로 맞춘다.
+ *
+ * terrain.png 의 다이아몬드는 위·아래 한 줄씩, 좌우 1~2px 씩 작다. 그래서 칸과 칸
+ * 사이로 검은 배경이 점선처럼 비쳤고, 그 점선이 평지에서는 격자처럼, 단차에서는
+ * 어긋난 선처럼 보여 **진짜 단차와 그냥 격자를 구분할 수 없게** 만들었다.
+ * 그림의 각 행 양 끝 색을 바깥으로 늘려 틈을 메운다(안쪽 그림은 그대로 둔다).
+ */
+function normalizeTerrainTops(ctx: CanvasRenderingContext2D): void {
+  for (let terrain = 0; terrain < TERRAIN_COUNT; terrain++) {
+    const { ox, oy } = cellOrigin(terrain);
+    const img = ctx.getImageData(ox, oy, TILE_W, TILE_H);
+    const d = img.data;
+    const opaque = (x: number, y: number): boolean => d[(y * TILE_W + x) * 4 + 3] >= 128;
+    const rowHasArt = (y: number): boolean => {
+      for (let x = 0; x < TILE_W; x++) if (opaque(x, y)) return true;
+      return false;
+    };
+    const out = new Uint8ClampedArray(d.length);
+    for (let y = 0; y < TILE_H; y++) {
+      // 그림이 비어 있는 맨 위·아래 행은 가장 가까운 행의 색을 빌린다.
+      let sy = y;
+      for (let k = 0; k < TILE_H && !rowHasArt(sy); k++) sy = y < TILE_HH ? sy + 1 : sy - 1;
+      if (!rowHasArt(sy)) continue;
+      let first = 0;
+      while (!opaque(first, sy)) first++;
+      let last = TILE_W - 1;
+      while (!opaque(last, sy)) last--;
+      const [l, r] = diamondRow(y);
+      for (let x = l; x <= r; x++) {
+        const src = sy === y && opaque(x, y) ? x : x < first ? first : x > last ? last : x;
+        const from = (sy * TILE_W + (opaque(src, sy) ? src : first)) * 4;
+        const to = (y * TILE_W + x) * 4;
+        out[to] = d[from];
+        out[to + 1] = d[from + 1];
+        out[to + 2] = d[from + 2];
+        out[to + 3] = 255;
+      }
+    }
+    img.data.set(out);
+    ctx.clearRect(ox, oy, TILE_W, TILE_H);
+    ctx.putImageData(img, ox, oy);
+  }
+}
+
+/**
+ * 절벽 두 면의 밝기를 다르게 한다.
+ *
+ * terrain.png 의 왼쪽·오른쪽 절벽은 거의 같은 색이라 옆면이 하나의 띠로 보였다.
+ * 면마다 밝기가 달라야 입체로 읽힌다. 빛은 오른쪽 위에서 온다고 보고 왼쪽 아래를
+ * 향한 면을 더 어둡게, 두 면 모두 아래로 갈수록 조금 더 어둡게 한다.
+ */
+function shadeWallCells(ctx: CanvasRenderingContext2D): void {
+  const faces: Array<[number, number]> = [
+    [WallCell.SoilLeft, 0.34],
+    [WallCell.RockLeft, 0.34],
+    [WallCell.SoilRight, 0.1],
+    [WallCell.RockRight, 0.1],
+  ];
+  for (const [index, dark] of faces) {
+    const { ox, oy } = cellOrigin(index);
     ctx.save();
-    diamondPath(ctx, ox, oy);
+    ctx.beginPath();
+    ctx.rect(ox, oy, WALL_ART, WALL_ART);
     ctx.clip();
-    ctx.fillStyle = `rgba(255, 248, 224, ${(0.038 * h).toFixed(3)})`;
-    ctx.fillRect(ox, oy, TILE_W, TILE_H);
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = `rgba(28, 18, 8, ${dark})`;
+    ctx.fillRect(ox, oy, WALL_ART, WALL_ART);
+    const fade = ctx.createLinearGradient(ox, oy, ox, oy + WALL_ART);
+    fade.addColorStop(0, 'rgba(0,0,0,0)');
+    fade.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(ox, oy, WALL_ART, WALL_ART);
     ctx.restore();
+  }
+}
+
+/**
+ * 변 하나를 따라 안쪽으로 띠를 칠한다. colors[j] 가 변에서 j 번째 줄의 색이다.
+ * 2:1 투영이라 세로 1줄 = 가로 2px 이므로 행마다 2px 씩 끊어 칠한다.
+ *   direction 0 (+tx) 오른쪽 아래 변, 1 (+ty) 왼쪽 아래 변,
+ *             2 (-tx) 왼쪽 위 변,     3 (-ty) 오른쪽 위 변
+ */
+function paintEdgeBand(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  direction: number,
+  colors: readonly string[],
+): void {
+  const upper = direction === 2 || direction === 3;
+  const leftSide = direction === 1 || direction === 2;
+  const y0 = upper ? 0 : TILE_HH;
+  const y1 = upper ? TILE_HH : TILE_H;
+  for (let y = y0; y < y1; y++) {
+    const [l, r] = diamondRow(y);
+    for (let j = 0; j < colors.length; j++) {
+      const x = leftSide ? l + j * 2 : r - j * 2 - 1;
+      if (x < l || x + 1 > r) break;
+      ctx.fillStyle = colors[j];
+      ctx.fillRect(ox + x, oy + y, 2, 1);
+    }
+  }
+}
+
+/**
+ * 평지 격자. 지형 윗면의 뒤쪽 두 변에 아주 옅은 선 한 줄.
+ * 틈을 메우면서 사라진 격자 감각을 되살리되, 단차 테두리보다 훨씬 약하게 둔다.
+ */
+function drawTerrainGrid(ctx: CanvasRenderingContext2D): void {
+  const line = ['rgba(0, 0, 0, 0.09)'];
+  for (let terrain = 0; terrain < TERRAIN_COUNT; terrain++) {
+    if (terrain === Terrain.WaterDeep || terrain === Terrain.WaterShallow) continue;
+    const { ox, oy } = cellOrigin(terrain);
+    paintEdgeBand(ctx, ox, oy, 2, line);
+    paintEdgeBand(ctx, ox, oy, 3, line);
+  }
+}
+
+/** 뒤쪽 이웃이 낮을 때: 바깥 두 줄 어두운 윤곽, 안쪽 두 줄 밝은 턱. */
+const RIM_COLORS = [
+  'rgba(20, 26, 14, 0.78)',
+  'rgba(20, 26, 14, 0.32)',
+  'rgba(255, 250, 220, 0.6)',
+  'rgba(255, 250, 220, 0.26)',
+];
+/** 뒤쪽 이웃이 높을 때: 그 절벽 발치에 지는 그림자. */
+const SHADOW_COLORS = [
+  'rgba(10, 14, 8, 0.34)',
+  'rgba(10, 14, 8, 0.24)',
+  'rgba(10, 14, 8, 0.15)',
+  'rgba(10, 14, 8, 0.07)',
+];
+/** 앞쪽 이웃이 낮을 때: 절벽 윗모서리의 밝은 턱. */
+const LIP_COLORS = ['rgba(255, 250, 220, 0.5)', 'rgba(255, 250, 220, 0.18)'];
+
+function drawEdgeCells(ctx: CanvasRenderingContext2D): void {
+  for (let mask = 1; mask < EDGE_CELL_COUNT; mask++) {
+    const { ox, oy } = cellOrigin(edgeCell(mask));
+    // 그림자를 먼저, 윤곽과 턱을 나중에 그려야 모서리에서 선이 묻히지 않는다.
+    if (mask & EdgeBit.BackXHigher) paintEdgeBand(ctx, ox, oy, 2, SHADOW_COLORS);
+    if (mask & EdgeBit.BackYHigher) paintEdgeBand(ctx, ox, oy, 3, SHADOW_COLORS);
+    if (mask & EdgeBit.FrontXLower) paintEdgeBand(ctx, ox, oy, 0, LIP_COLORS);
+    if (mask & EdgeBit.FrontYLower) paintEdgeBand(ctx, ox, oy, 1, LIP_COLORS);
+    if (mask & EdgeBit.BackXLower) paintEdgeBand(ctx, ox, oy, 2, RIM_COLORS);
+    if (mask & EdgeBit.BackYLower) paintEdgeBand(ctx, ox, oy, 3, RIM_COLORS);
   }
 }
 

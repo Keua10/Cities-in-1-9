@@ -2,10 +2,10 @@ import { Mesh, MeshGeometry } from 'pixi.js';
 import { CHUNK_SIZE, CHUNK_TILES, HEIGHT_UNIT, TILE_HH, TILE_HW } from '../core/constants';
 import { tileToWorldX, tileToWorldY } from '../core/iso';
 import type { TopResolver } from '../world/build';
-import type { EdgeWall, SlopeSampler } from '../world/slope';
+import type { EdgeWall, SlopeSampler, TileSurface } from '../world/slope';
 import { wallMaterial } from '../world/terrain';
 import type { Chunk } from '../world/world';
-import { shadeCellFor, WallCell, type TileAtlas } from './atlas';
+import { EdgeBit, edgeCell, shadeCellFor, WallCell, type TileAtlas } from './atlas';
 
 export type HeightSampler = (tx: number, ty: number) => number;
 
@@ -21,7 +21,7 @@ export type HeightSampler = (tx: number, ty: number) => number;
  * 어떤 셀을 쓸지는 resolveTop 콜백이 정하므로 이 파일은 도로를 몰라도 된다.
  *
  * 사각형(quad) 구성은 타일 하나당
- *   [오른쪽 절벽 n장] [왼쪽 절벽 n장] [윗면 1장] [고도 음영 1장]
+ *   [오른쪽 절벽 n장] [왼쪽 절벽 n장] [윗면 1장] [고도 음영 0~1장] [단차 테두리 0~1장]
  * 이고, 타일은 행 우선(ly -> lx) 순서로 들어간다.
  * 아이소메트릭에서 이 순서가 곧 뒤에서 앞으로 그리는 순서라서,
  * 앞 타일의 윗면이 뒤 타일의 절벽을 자연스럽게 가린다.
@@ -47,6 +47,8 @@ export class ChunkMesh {
   private quadStart: Int32Array;
   private rightWalls: Uint8Array;
   private wallCount: Uint8Array;
+  /** 단차 테두리 마스크(atlas.EdgeBit). 0 이면 테두리 사각형이 없다. */
+  private edgeMask: Uint8Array;
 
   /** 이 메시가 반영한 청크 상태 */
   revision: number;
@@ -72,6 +74,7 @@ export class ChunkMesh {
     this.quadStart = new Int32Array(CHUNK_TILES);
     this.rightWalls = new Uint8Array(CHUNK_TILES);
     this.wallCount = new Uint8Array(CHUNK_TILES);
+    this.edgeMask = new Uint8Array(CHUNK_TILES);
 
     // 1차: 사각형 개수를 센다.
     let quads = 0;
@@ -84,8 +87,11 @@ export class ChunkMesh {
         this.quadStart[i] = quads;
         this.rightWalls[i] = right;
         this.wallCount[i] = right + left;
+        const mask = edgeMaskAt(this.slope, baseX + lx, baseY + ly);
+        this.edgeMask[i] = mask;
         // 고도 0 은 음영이 없으므로 사각형을 만들지 않는다 (타일의 약 절반).
-        quads += right + left + 1 + (h > 0 ? 1 : 0);
+        // 테두리도 단차 옆 칸에만 만든다.
+        quads += right + left + 1 + (h > 0 ? 1 : 0) + (mask ? 1 : 0);
       }
     }
 
@@ -157,6 +163,7 @@ export class ChunkMesh {
         ];
         writeQuad(positions, q, top);
         if (h > 0) writeQuad(positions, q + 1, top);
+        if (this.edgeMask[i]) writeQuad(positions, q + 1 + (h > 0 ? 1 : 0), top);
       }
     }
 
@@ -212,6 +219,8 @@ export class ChunkMesh {
         this.writeTopUV(top, this.resolveTop(chunk, i, this.baseX + lx, this.baseY + ly));
         const h = chunk.heights[i];
         if (h > 0) this.writeTopUV(top + 1, shadeCellFor(h));
+        const mask = this.edgeMask[i];
+        if (mask) this.writeTopUV(top + 1 + (h > 0 ? 1 : 0), edgeCell(mask));
       }
     }
     this.revision = chunk.revision;
@@ -287,6 +296,36 @@ export class ChunkMesh {
       // Pixi 버전에 따라 mesh.destroy() 가 이미 지오메트리를 정리한다.
     }
   }
+}
+
+/** 이 정도 이상 차이 나야 단차로 본다. 램프로 이어진 도로 변은 차이가 0 이라 빠진다. */
+const EDGE_EPS = 0.25;
+
+/** 평면 s 에서 (dx, dy) 방향 변의 중점 높이. */
+function edgeMidZ(s: TileSurface, dx: number, dy: number): number {
+  return s.zc + s.dzx * dx * 0.5 + s.dzy * dy * 0.5;
+}
+
+/**
+ * 네 이웃과의 높이 관계를 atlas.EdgeBit 마스크로 만든다.
+ * 맞닿는 변의 중점 높이를 비교하므로 경사 도로가 이어지는 변은 단차로 안 친다.
+ */
+function edgeMaskAt(slope: SlopeSampler, tx: number, ty: number): number {
+  const self = slope.surface(tx, ty);
+  const diff = (dx: number, dy: number): number => {
+    const near = slope.surface(tx + dx, ty + dy);
+    return edgeMidZ(self, dx, dy) - edgeMidZ(near, -dx, -dy);
+  };
+  let mask = 0;
+  if (diff(1, 0) > EDGE_EPS) mask |= EdgeBit.FrontXLower;
+  if (diff(0, 1) > EDGE_EPS) mask |= EdgeBit.FrontYLower;
+  const bx = diff(-1, 0);
+  if (bx > EDGE_EPS) mask |= EdgeBit.BackXLower;
+  else if (bx < -EDGE_EPS) mask |= EdgeBit.BackXHigher;
+  const by = diff(0, -1);
+  if (by > EDGE_EPS) mask |= EdgeBit.BackYLower;
+  else if (by < -EDGE_EPS) mask |= EdgeBit.BackYHigher;
+  return mask;
 }
 
 function writeQuad(target: Float32Array, quad: number, values: number[]): void {
