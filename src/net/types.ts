@@ -23,6 +23,14 @@ export interface TutorialState {
   seen: string[];
   /** 해금 안내를 끔. */
   muted?: boolean;
+  /** 마지막으로 레벨업 연출을 띄운 도시 레벨. */
+  lastLevel?: number;
+  /** 이미 본 작은 연출(첫 입주, 인구 이정표 등). */
+  events?: string[];
+  /** 이미 본 문제 상황 안내. */
+  hints?: string[];
+  /** 문제 상황 안내를 끔. */
+  hintsOff?: boolean;
 }
 
 /**
