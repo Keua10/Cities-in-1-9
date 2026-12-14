@@ -32,7 +32,7 @@ export const OFFLINE_MAX_REAL_MS = 24 * 60 * 60 * 1000;
 /* ---------------- 스타트 버닝 ---------------- */
 
 /** 도시를 처음 시작하면 한 번 주는 버프의 길이. 접속해 있는 플레이 시간으로 센다. */
-export const START_BOOST_MS = 10 * 60 * 1000;
+export const START_BOOST_MS = 40 * 60 * 1000;
 /** 버프 중 공사 진행 속도 배수. */
 export const START_BOOST_BUILD = 10;
 /** 버프 중 수입 배수(유지비는 그대로). */
@@ -116,7 +116,23 @@ export const CONSTRUCTION_SECONDS: readonly number[] = [
   180 * MIN, // 57 미사일 기지 — 확정 기준점(최종 기술 3시간 이상)
   210 * MIN, // 58 미사일 방어
   // 59 정찰타워 · 60 벌목장 · 61 탄약 공장
-  2 * MIN, 15 * MIN, 30 * MIN,
+  2 * MIN,
+  15 * MIN,
+  30 * MIN,
+  // 62~74 2단계(대형) 시설: 1단계보다 오래
+  60 * MIN,
+  50 * MIN,
+  120 * MIN,
+  100 * MIN,
+  90 * MIN,
+  60 * MIN,
+  30 * MIN,
+  150 * MIN,
+  60 * MIN,
+  120 * MIN,
+  45 * MIN,
+  150 * MIN,
+  120 * MIN,
 ];
 
 /** 표에 없는 시설(새로 추가했는데 표를 안 고친 경우)은 일반 등급으로 본다. */
