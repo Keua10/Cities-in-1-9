@@ -123,7 +123,7 @@ export async function loadCity(session: Session): Promise<LoadedCity> {
 }
 
 /** 예전 지도의 청크 수정분을 모두 지운다. 한 번에 400개씩. */
-async function wipeChunks(uid: string): Promise<void> {
+export async function wipeChunks(uid: string): Promise<void> {
   const fb = getFirebase();
   if (!fb) return;
   const snap = await getDocs(collection(fb.db, 'cities', uid, 'chunks'));
@@ -405,4 +405,46 @@ function normalizeCity(
     createdAt: Number(saved.createdAt) || now,
     updatedAt: now,
   };
+}
+
+/**
+ * 도시를 비우고 시작 자리까지 다시 고르게 한다(관리자 지시 relocate 를 이 기기가 실행).
+ *
+ * 한 트랜잭션에서
+ *  - 자리 목록(meta/bases_vN)에서 내 자리를 빼고(다른 학생이 쓸 수 있게),
+ *  - 도시 문서의 origin 을 지우고 macro 를 새 도시로 바꾸며 지시를 실행했다고 적고,
+ *  - 공개 정보의 영토를 비운다(남의 지도에 옛 땅이 남지 않게).
+ * 규칙은 도시 문서에 relocate 지시가 남아 있을 때만 이것을 허락한다.
+ * 끝나면 청크 수정분을 지운다. 새로고침하면 시작 화면에서 자리를 고른다.
+ */
+export async function relocateCity(uid: string, orderId: string): Promise<void> {
+  const fb = getFirebase();
+  if (!fb) throw new OfflineError('서버 설정이 없습니다.');
+  const { db } = fb;
+  const cityRef = doc(db, 'cities', uid);
+  const basesRef = doc(db, 'meta', BASES_DOC);
+  const publicRef = doc(db, 'public', uid);
+  await runTransaction(db, async (tx) => {
+    const citySnap = await tx.get(cityRef);
+    const basesSnap = await tx.get(basesRef);
+    const publicSnap = await tx.get(publicRef);
+    if (!citySnap.exists()) throw new Error('도시가 없습니다.');
+    const city = citySnap.data() as Partial<CityDoc>;
+    if (city.adminOrder?.kind !== 'relocate' || city.adminOrder.id !== orderId)
+      throw new Error('자리 다시 고르기 지시가 없습니다.');
+    const now = Date.now();
+    const mine = typeof city.origin === 'string' ? city.origin : null;
+    const keys: string[] =
+      basesSnap.exists() && Array.isArray(basesSnap.data().origins) ? basesSnap.data().origins : [];
+    if (mine && keys.includes(mine))
+      tx.update(basesRef, { origins: keys.filter((k) => k !== mine) });
+    tx.update(cityRef, {
+      macro: { ...emptyMacro(), adminOrderDone: orderId },
+      explored: [],
+      updatedAt: now,
+      ...(mine ? { origin: deleteField() } : {}),
+    });
+    if (publicSnap.exists()) tx.update(publicRef, { owned: [], units: [], updatedAt: now });
+  });
+  await wipeChunks(uid);
 }

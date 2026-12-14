@@ -15,7 +15,15 @@ import { attachInput } from './core/input';
 import { Tutorial } from './ui/tutorial';
 import { chunkIndexOf, parseChunkKey, tileToWorldX, tileToWorldY, worldToTile } from './core/iso';
 import { pickTile } from './core/pick';
-import { claimOrigin, ClaimError, loadCity, loadClaimedOrigins } from './net/citySave';
+import {
+  claimOrigin,
+  ClaimError,
+  loadCity,
+  loadClaimedOrigins,
+  relocateCity,
+} from './net/citySave';
+import { orderCity } from './net/admin';
+import { adminSeesAll } from './ui/adminPanel';
 import { OfflineSaveManager, SaveManager, type AnySaveManager } from './net/saveManager';
 import type { CityDoc, MacroState } from './net/types';
 import { loadTileAtlas } from './render/atlas';
@@ -444,7 +452,7 @@ async function boot(): Promise<void> {
     onForeign: (owned) => {
       sim.territory.foreign = owned;
     },
-    seeAll: !!session?.isAdmin,
+    seeAll: () => !!session?.isAdmin && adminSeesAll(),
     known: () => {
       // 개척한 땅 + 내 영토 + 부대가 가 본 곳 + 레이더·통신탑 시야.
       if (knownCache.rev === knownRev()) return knownCache.set;
@@ -719,7 +727,31 @@ async function boot(): Promise<void> {
     camera.resize(w, h);
   });
 
-  const resetCity = async (mode: 'metropolis' | 'empty', mark?: string): Promise<void> => {
+  /**
+   * 도시 + 위치 초기화. 도시를 비우고 시작 자리까지 다시 고른다(새로고침하면 시작 화면).
+   * orderId 가 없으면 관리자가 자기 도시에 지시를 남기고 바로 실행한다.
+   */
+  const relocate = async (orderId?: string): Promise<void> => {
+    if (!session) throw new Error('로그인해야 위치를 다시 고를 수 있습니다.');
+    if (saver.status === 'saving' || saver.status === 'conflict')
+      throw new Error('저장 중이거나 다른 기기와 충돌했습니다. 저장 상태를 확인하세요.');
+    app.ticker.stop();
+    try {
+      const id = orderId ?? (await orderCity(session.uid, { kind: 'relocate' }));
+      await relocateCity(session.uid, id);
+    } catch (err) {
+      app.ticker.start();
+      throw err;
+    }
+    forgetMetropolisRequest();
+    location.reload();
+  };
+
+  const resetCity = async (
+    mode: 'metropolis' | 'empty' | 'relocate',
+    mark?: string,
+  ): Promise<void> => {
+    if (mode === 'relocate') return relocate(mark);
     if (saver.status === 'saving' || saver.status === 'conflict')
       throw new Error('저장 중이거나 다른 기기와 충돌했습니다. 저장 상태를 확인하세요.');
     app.ticker.stop();
@@ -787,6 +819,15 @@ async function boot(): Promise<void> {
         () => tools.announce(`🎁 선생님이 ${formatMoney(order.amount!)}을 보냈습니다`),
         1500,
       );
+    } else if (order.kind === 'relocate') {
+      window.alert('선생님이 이 도시를 초기화했습니다. 시작 자리부터 다시 고릅니다.');
+      try {
+        await relocate(order.id);
+        return;
+      } catch (err) {
+        console.error('관리자 위치 초기화 실패', err);
+        badge.set('error', '선생님 초기화를 저장하지 못했습니다 · 다음 접속 때 다시 합니다');
+      }
     } else if (order.kind === 'reset') {
       window.alert('선생님이 이 도시를 초기화했습니다. 빈 땅에서 다시 시작합니다.');
       try {
@@ -814,7 +855,11 @@ async function boot(): Promise<void> {
     tools.announce('🔥 스타트 버닝 시작! 40분(플레이 시간) 동안 건설 속도 ×10 · 수입 ×10');
   // 튜토리얼(피드백 2차): 처음엔 할지 고르고, 새 종류의 건물이 열리면 짧게 안내한다.
   if (city) {
-    const tutorial = new Tutorial(sim, tools, (text) => tools.announce(text));
+    const tutorial = new Tutorial(sim, tools, (text) => tools.announce(text), {
+      world,
+      camera,
+      start,
+    });
     tutorial.start();
     window.setInterval(() => tutorial.tick(), 2_000);
   }

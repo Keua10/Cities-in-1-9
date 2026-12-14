@@ -31,6 +31,8 @@ export interface TutorialState {
   hints?: string[];
   /** 문제 상황 안내를 끔. */
   hintsOff?: boolean;
+  /** 튜토리얼이 고른 첫 동네 자리(도로 시작 칸과 길이). */
+  site?: { x: number; y: number; len: number };
 }
 
 /**
@@ -122,7 +124,8 @@ export function emptyMacro(): MacroState {
 
 export interface AdminOrder {
   id: string;
-  kind: 'reset' | 'grant';
+  /** reset: 빈 도시(자리 그대로) · relocate: 빈 도시 + 시작 자리 다시 고르기 · grant: 돈. */
+  kind: 'reset' | 'relocate' | 'grant';
   /** grant: 줄 돈(만 원). */
   amount?: number;
   at: number;

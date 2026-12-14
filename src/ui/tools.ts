@@ -311,6 +311,36 @@ export class Tools {
     this.invalidatePlan();
   }
 
+  /**
+   * 튜토리얼 가이드용. 지금 선택을 건드리지 않고 "이 도구로 여기를 고르면 어떻게 되나"를 본다.
+   * 결과는 미리보기·확정과 같은 계산(plan)이다.
+   */
+  probe(tool: ToolId, kind: number, a: Point, b: Point): PlacementPlan | null {
+    const saved = {
+      tool: this.tool,
+      kind: this.facilityKind,
+      pos1: this.pos1,
+      pos2: this.pos2,
+      multi: this.multi,
+      hover: this.hover,
+    };
+    this.tool = tool;
+    this.facilityKind = kind;
+    this.pos1 = a;
+    this.pos2 = b;
+    this.multi = [];
+    this.invalidatePlan();
+    const plan = this.plan();
+    this.tool = saved.tool;
+    this.facilityKind = saved.kind;
+    this.pos1 = saved.pos1;
+    this.pos2 = saved.pos2;
+    this.multi = saved.multi;
+    this.hover = saved.hover;
+    this.invalidatePlan();
+    return plan;
+  }
+
   hasSelection(): boolean {
     return this.pos1 !== null;
   }

@@ -11,7 +11,7 @@ import { loadPublicCities } from '../net/publicCities';
  * 'empty' 가 학생이 실제로 받는 상태다. 대도시는 수업 시연·밸런스 확인용이라
  * 이 패널을 통해서만 만들어진다.
  */
-export type CityResetMode = 'metropolis' | 'empty';
+export type CityResetMode = 'metropolis' | 'empty' | 'relocate';
 
 /**
  * 관리자 도구. **관리자 구글 계정**에만 버튼이 보인다(서버 권한은 firestore.rules 가 막는다).
@@ -50,8 +50,10 @@ export function bindAdminPanel(deps: {
     <fieldset id="admin-mine"><legend>내 도시</legend>
       <form id="admin-money"><label>도시 자금 설정 (원)<input name="amount" type="text" inputmode="numeric" required></label><small>0 ~ 1,000,000,000,000원 · 정수 입력</small><button>자금 적용</button></form>
       <button type="button" id="admin-generate">대도시 생성</button>
-      <button type="button" id="admin-clear">빈 도시로 초기화</button>
-      <p>둘 다 현재 도시를 지우고 새로 만듭니다. 되돌릴 수 없습니다.</p>
+      <button type="button" id="admin-clear">도시 초기화 (자리 그대로)</button>
+      <button type="button" id="admin-relocate">도시 + 위치 초기화</button>
+      <p>모두 현재 도시를 지우고 새로 만듭니다. "도시 + 위치"는 시작 자리도 다시 고릅니다. 되돌릴 수 없습니다.</p>
+      <label class="admin-check"><input type="checkbox" id="admin-see-all"> 대륙 지도에서 모든 도시 보기 <small>(끄면 학생과 똑같이 가 본 곳만 보임)</small></label>
     </fieldset>`;
   document.body.append(dialog);
   const mine = dialog.querySelector<HTMLElement>('#admin-mine')!;
@@ -134,23 +136,41 @@ export function bindAdminPanel(deps: {
         const won = parseAdminMoney(window.prompt(`${c.cityName}에 줄 돈(원)`, '10000000') ?? '');
         if (won === null || won <= 0) return;
         void run(
-          () => orderCity(c.uid, { kind: 'grant', amount: won }),
+          async () => void (await orderCity(c.uid, { kind: 'grant', amount: won })),
           `${c.cityName}: 다음 접속 때 ${formatMoney(won)} 지급`,
         );
       });
       const reset = document.createElement('button');
       reset.type = 'button';
-      reset.textContent = '초기화';
+      reset.textContent = '도시 초기화';
       reset.addEventListener('click', () => {
         if (
           !window.confirm(
-            `${c.cityName}을(를) 다음 접속 때 빈 도시로 초기화합니다. 되돌릴 수 없습니다.`,
+            `${c.cityName}을(를) 다음 접속 때 빈 도시로 초기화합니다(자리는 그대로). 되돌릴 수 없습니다.`,
           )
         )
           return;
-        void run(() => orderCity(c.uid, { kind: 'reset' }), `${c.cityName}: 다음 접속 때 초기화`);
+        void run(
+          async () => void (await orderCity(c.uid, { kind: 'reset' })),
+          `${c.cityName}: 다음 접속 때 초기화`,
+        );
       });
-      row.append(give, reset);
+      const relocate = document.createElement('button');
+      relocate.type = 'button';
+      relocate.textContent = '도시 + 위치 초기화';
+      relocate.addEventListener('click', () => {
+        if (
+          !window.confirm(
+            `${c.cityName}을(를) 다음 접속 때 빈 도시로 초기화하고 시작 자리도 다시 고르게 합니다. 되돌릴 수 없습니다.`,
+          )
+        )
+          return;
+        void run(
+          async () => void (await orderCity(c.uid, { kind: 'relocate' })),
+          `${c.cityName}: 다음 접속 때 도시 + 위치 초기화`,
+        );
+      });
+      row.append(give, reset, relocate);
       cityList.append(row);
     }
   };
@@ -203,9 +223,45 @@ export function bindAdminPanel(deps: {
   bindReset(
     'admin-clear',
     'empty',
-    '현재 도시를 지우고 빈 땅에서 다시 시작합니다. 되돌릴 수 없습니다. 계속할까요?',
+    '현재 도시를 지우고 같은 자리의 빈 땅에서 다시 시작합니다. 되돌릴 수 없습니다. 계속할까요?',
     '빈 도시로 초기화했습니다.',
   );
+  bindReset(
+    'admin-relocate',
+    'relocate',
+    '현재 도시를 지우고 시작 자리부터 다시 고릅니다. 되돌릴 수 없습니다. 계속할까요?',
+    '도시와 위치를 초기화했습니다.',
+  );
+  const seeAll = dialog.querySelector<HTMLInputElement>('#admin-see-all')!;
+  seeAll.checked = adminSeesAll();
+  seeAll.addEventListener('change', () => {
+    try {
+      localStorage.setItem(SEE_ALL_KEY, seeAll.checked ? '1' : '0');
+    } catch {
+      /* 저장이 막힌 브라우저: 이번 화면에서만 */
+    }
+    seeAllMemory = seeAll.checked;
+    result.textContent = seeAll.checked
+      ? '대륙 지도에서 모든 도시가 보입니다.'
+      : '대륙 지도에서 가 본 곳만 보입니다(학생과 같음).';
+  });
+}
+
+const SEE_ALL_KEY = 'cities19-admin-see-all';
+let seeAllMemory: boolean | null = null;
+
+/**
+ * 관리자가 대륙 지도에서 모든 도시를 볼지. **기본은 끔** — 관리자도 학생과 똑같이
+ * 가 본 곳만 보인다(서로 위치를 모르는 게 게임 규칙). 관리자 도구에서 켤 수 있다.
+ */
+export function adminSeesAll(): boolean {
+  if (seeAllMemory !== null) return seeAllMemory;
+  try {
+    seeAllMemory = localStorage.getItem(SEE_ALL_KEY) === '1';
+  } catch {
+    seeAllMemory = false;
+  }
+  return seeAllMemory;
 }
 
 function esc(s: string): string {

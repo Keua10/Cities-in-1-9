@@ -63,7 +63,8 @@ export interface ContinentMapSource {
    */
   known?: () => ReadonlySet<string>;
   /** 관리자: 지도 전체와 모든 도시가 보인다. */
-  seeAll?: boolean;
+  /** 모든 도시를 볼지(관리자가 켰을 때만). 열 때마다 다시 묻는다. */
+  seeAll?: () => boolean;
   /** 다른 도시 영토를 새로 읽었을 때(자동 점령 막기). */
   onForeign?: (owned: Set<string>) => void;
   /** 영해·영공 통과(로그인했을 때만). */
@@ -339,13 +340,13 @@ export class ContinentMap {
 
   /** 내가 아는 청크(관리자는 null = 전부). */
   private knownSet(): ReadonlySet<string> | null {
-    if (this.source.seeAll) return null;
+    if (this.source.seeAll?.()) return null;
     return this.source.known?.() ?? null;
   }
 
   /** 이 도시를 찾았는가: 아는 땅에 영토가 있거나, 동맹(신청 포함)·전쟁 상대. */
   private discovered(c: PublicCity): boolean {
-    if (c.uid === this.source.mine().uid || this.source.seeAll) return true;
+    if (c.uid === this.source.mine().uid || this.source.seeAll?.()) return true;
     if (this.source.alliances?.openWith(c.uid)) return true;
     if (this.source.war?.currentWars().some((w) => w.parties.includes(c.uid))) return true;
     const known = this.knownSet();

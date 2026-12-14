@@ -79,11 +79,16 @@ export async function forceTruce(id: string): Promise<void> {
 }
 
 /** 도시에 지시를 남긴다(그 학생이 다음에 접속하면 실행된다). */
-export async function orderCity(uid: string, order: Omit<AdminOrder, 'id' | 'at'>): Promise<void> {
+export async function orderCity(
+  uid: string,
+  order: Omit<AdminOrder, 'id' | 'at'>,
+): Promise<string> {
   const fb = getFirebase();
   if (!fb) throw new Error('서버에 연결되어 있지 않습니다');
   const at = Date.now();
+  const id = `${order.kind}-${at}`;
   await updateDoc(doc(fb.db, 'cities', uid), {
-    adminOrder: { ...order, id: `${order.kind}-${at}`, at },
+    adminOrder: { ...order, id, at },
   });
+  return id;
 }
