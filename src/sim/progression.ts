@@ -96,6 +96,8 @@ export const FACILITY_UNLOCK_LEVEL: readonly number[] = [
   2, 2, 4,
   // 피드백 2차: 2단계(대형) 시설
   4, 4, 5, 5, 5, 5, 4, 6, 5, 6, 4, 6, 7,
+  // 75 정화조
+  1,
 ];
 
 export function normalizeProsperity(value: unknown): number {

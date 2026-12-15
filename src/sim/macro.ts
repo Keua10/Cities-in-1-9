@@ -62,6 +62,7 @@ import {
   FAC_OUTFALL,
   FAC_RIVER_PUMP,
   FAC_TREATMENT,
+  FAC_SEPTIC,
   WATER_GRACE_DAYS,
   WATER_RAMP_DAYS,
 } from './config/water';
@@ -100,12 +101,14 @@ import {
   INDUSTRY_EXPORT_BASE,
   INDUSTRY_NUISANCE_MAX,
   INDUSTRY_PER_SHOP,
+  MAX_BUILDS_PER_TICK,
   MAX_CATCHUP_TICKS,
   MS_PER_TICK,
   DAYTIME_DAY_MS,
   NEEDS_PENALTY_MAX,
   OCCUPANCY_HEALTHY,
   OFFLINE_SPEED,
+  START_BOOST_BUILDS_PER_TICK,
   START_BOOST_INCOME,
   START_BOOST_MS,
   GRANT_BASE,
@@ -414,7 +417,8 @@ export class MacroSim {
     kind = baseKind(kind);
     if (kind === FAC_GROUNDWATER || kind === FAC_RIVER_PUMP)
       return ratio(w.demand, w.waterCapacity);
-    if (kind === FAC_OUTFALL || kind === FAC_TREATMENT) return ratio(w.demand, w.sewerCapacity);
+    if (kind === FAC_OUTFALL || kind === FAC_TREATMENT || kind === FAC_SEPTIC)
+      return ratio(w.demand, w.sewerCapacity);
     if (kind === FAC_WIND || kind === FAC_GAS || kind === FAC_SOLAR || kind === FAC_COAL_POWER)
       return ratio(this.power.summary.demand, this.power.summary.capacity);
     // 자원 시설: 돌면 전부, 멈추면 대기 유지비만.
@@ -819,6 +823,9 @@ export class MacroSim {
       money: this.macro.money,
       blocksRebuild: (tx, ty, span) => this.disasters.blocksRebuild(tx, ty, span, this.world),
       essentialsAt: (tx, ty, span) => this.plotEssentials(tx, ty, span, gate, ground),
+      // 스타트 버닝 동안은 집이 훨씬 빨리 선다(튜토리얼의 "사람들이 빨리 몰려든다").
+      maxBuildsPerTick:
+        this.startBoostLeftMs > 0 ? START_BOOST_BUILDS_PER_TICK : MAX_BUILDS_PER_TICK,
     };
 
     for (const p of this.world.developedParcels()) {

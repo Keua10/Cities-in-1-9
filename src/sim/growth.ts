@@ -62,6 +62,8 @@ export interface GrowthContext {
    * 미지정이면 항상 1 로 본다 — 테스트와 구버전 호출부가 그대로 돈다.
    */
   essentialsAt?: (tx: number, ty: number, span: number) => number;
+  /** 한 청크에서 이번 틱에 새로 지을 수 있는 건물 수. 미지정이면 MAX_BUILDS_PER_TICK. */
+  maxBuildsPerTick?: number;
 }
 
 export interface GrowthResult {
@@ -264,8 +266,8 @@ function chargeDemand(ctx: GrowthContext, zone: number, level: number, sign: num
  * 필지 하나에서 이번 틱에 할 일을 한다.
  *
  * 매 틱 4096칸을 다 훑으면 청크가 늘어날수록 감당이 안 되므로, 필지마다
- * 커서(scanCursor)를 들고 REBUILD_SCAN_BUDGET 칸씩만 이어서 훑는다(buildPass,
- * rebuildPass 둘 다). 몇 틱에 걸쳐 청크를 한 바퀴 도는 셈이고, 틱은 1초에
+ * 커서를 들고 REBUILD_SCAN_BUDGET 칸씩만 이어서 훑는다. 신축은 scanCursor,
+ * 재건축은 rebuildCursor — 둘을 나눠 써야 신축이 청크 전체를 돈다. 몇 틱에 걸쳐 청크를 한 바퀴 도는 셈이고, 틱은 1초에
  * 한 번이라 학생 눈에는 도시가 자연스럽게 자라는 것으로 보인다.
  */
 export function growParcel(world: World, p: Parcel, ctx: GrowthContext): GrowthResult {
@@ -287,7 +289,8 @@ function buildPass(world: World, p: Parcel, ctx: GrowthContext): GrowthResult {
   const baseX = p.cx * CHUNK_SIZE;
   const baseY = p.cy * CHUNK_SIZE;
 
-  while (scanned < REBUILD_SCAN_BUDGET && built < MAX_BUILDS_PER_TICK) {
+  const maxBuilds = ctx.maxBuildsPerTick ?? MAX_BUILDS_PER_TICK;
+  while (scanned < REBUILD_SCAN_BUDGET && built < maxBuilds) {
     const i = p.scanCursor;
     p.scanCursor = (p.scanCursor + 1) % CHUNK_TILES;
     scanned++;
@@ -344,8 +347,8 @@ function rebuildPass(world: World, p: Parcel, ctx: GrowthContext): GrowthResult 
   const sectorEmptyCache = new Map<string, boolean>();
 
   while (scanned < REBUILD_SCAN_BUDGET && built < MAX_REBUILDS_PER_TICK) {
-    const i = p.scanCursor;
-    p.scanCursor = (p.scanCursor + 1) % CHUNK_TILES;
+    const i = p.rebuildCursor;
+    p.rebuildCursor = (p.rebuildCursor + 1) % CHUNK_TILES;
     scanned++;
     const code = p.bld[i];
     if (!isAnchor(code)) continue;
