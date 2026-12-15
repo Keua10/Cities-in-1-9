@@ -102,6 +102,8 @@ const AREA_TOOLS: ReadonlySet<string> = new Set<ToolId>([
   // 지형 수정도 면이다 (수정사항 10). 두 점이 직사각형의 마주 보는 모서리가 된다.
   'terrainRaise',
   'terrainLower',
+  // 자동 건설: 두 점이 걸친 청크(최대 3×3)를 고른다.
+  'autoBuild',
 ]);
 
 const SINGLE_TOOLS: ReadonlySet<string> = new Set<ToolId>([

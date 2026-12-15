@@ -7,6 +7,7 @@ import {
   CONSTRUCTION_SECONDS,
   START_BOOST_BUILD,
 } from './simConstants';
+import { constructionSpeedup } from './config/pace';
 import { METRO_STATION_COST, type MetroNetwork } from './metro';
 
 export interface ConstructionJob {
@@ -24,9 +25,10 @@ export interface ConstructionJob {
   finishes?: number;
 }
 
-/** 시설 공사 기간(실제 초). 표는 config/pace.ts 에 있다. */
+/** 시설 공사 기간(실제 초). 표는 config/pace.ts 에 있고, 기본 속도 배수로 나눈다. */
 export function constructionSeconds(kind: number): number {
-  return CONSTRUCTION_SECONDS[kind] ?? CONSTRUCTION_FALLBACK_SECONDS;
+  const base = CONSTRUCTION_SECONDS[kind] ?? CONSTRUCTION_FALLBACK_SECONDS;
+  return base / constructionSpeedup(kind);
 }
 
 /** "40초", "2분 30초", "1시간 20분" */
