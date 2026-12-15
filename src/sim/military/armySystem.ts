@@ -1,4 +1,5 @@
 import { chunkIndexOf, chunkKey, parseChunkKey } from '../../core/iso';
+import { recordScars } from './stability';
 import type { MacroState } from '../../net/types';
 import {
   AA_BOMB_REDUCE_EACH,
@@ -475,6 +476,7 @@ export class ArmySystem {
       else if (e.type === 'engaged') this.effects.push({ kind: 'clash', key: e.key, at });
     }
     if (this.effects.length > 40) this.effects.splice(0, this.effects.length - 40);
+    recordScars(this.macro, events);
     for (const e of events) this.onEvent?.(e);
     this.war?.onEvents?.(events);
     this.bump();

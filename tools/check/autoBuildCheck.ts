@@ -72,6 +72,60 @@ function setup(opts: { river?: boolean; hills?: boolean } = {}) {
   tools.cancelPlacement();
 }
 
+{
+  // 안정된 땅에서만: 최근 전쟁터(24시간)·전선(전쟁 중 적 부대·점령지·적 영토 근처)은 안 된다.
+  const { world, sim } = setup();
+  const rect = { cx0: 8, cy0: 8, cx1: 8, cy1: 8 };
+  const now = Date.now();
+  sim.state.warScars = { '10,9': now - 3_600_000 };
+  let plan = planAutoBuild(world, sim, rect);
+  assert.ok(!plan.ok && plan.chunks[0].problem.startsWith('최근 전쟁터'), plan.chunks[0].problem);
+  assert.match(plan.chunks[0].problem, /23시간 뒤 안정/);
+  sim.state.warScars = { '10,9': now - 25 * 3_600_000 };
+  assert.ok(planAutoBuild(world, sim, rect).ok, '24시간 지난 전쟁터는 다시 안정');
+  sim.state.warScars = { '14,14': now };
+  assert.ok(planAutoBuild(world, sim, rect).ok, '멀리 떨어진 전쟁터는 상관없음');
+  const war: any = {
+    enemy: {
+      uid: 'e',
+      units: [],
+      owned: new Set<string>(),
+      capital: new Set(),
+      trenches: new Set(),
+      urban: new Set(),
+    },
+    occupied: new Map<string, string>(),
+    capitalProtected: true,
+    paused: false,
+  };
+  sim.army.war = war;
+  assert.ok(planAutoBuild(world, sim, rect).ok, '전쟁 중이어도 전선에서 먼 땅은 된다');
+  war.enemy.units.push({ id: 'x', type: 'infantry', cx: 11, cy: 8, path: [], state: 'idle' });
+  plan = planAutoBuild(world, sim, rect);
+  assert.equal(plan.chunks[0].problem, '전선(적 부대 근처)');
+  war.enemy.units.length = 0;
+  war.enemy.owned.add('5,8');
+  assert.equal(planAutoBuild(world, sim, rect).chunks[0].problem, '전선(적 영토와 맞닿음)');
+  war.enemy.owned.clear();
+  war.occupied.set('9,9', 'e');
+  assert.equal(planAutoBuild(world, sim, rect).chunks[0].problem, '전선(점령지 근처)');
+  sim.army.war = null;
+  // 전투 사건이 전쟁터로 기록된다.
+  delete sim.state.warScars;
+  const { recordScars } = await import('../../src/sim/military/stability');
+  recordScars(
+    sim.state,
+    [
+      { type: 'engaged', key: '8,8' },
+      { type: 'trained', unit: 'u' },
+    ],
+    now,
+  );
+  assert.deepEqual(Object.keys(sim.state.warScars ?? {}), ['8,8']);
+  assert.ok(!planAutoBuild(world, sim, rect).ok);
+  console.log('  OK   안정도: 최근 전쟁터 24시간·전선 3청크는 자동 건설 불가');
+}
+
 for (const [river, hills] of [
   [false, false],
   [true, false],

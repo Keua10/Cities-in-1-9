@@ -37,7 +37,8 @@ import { edgeNeighbors } from './roadGraph';
  * 사람이 들어오며 자란다.
  *
  * 규칙
- *  - 고를 수 있는 곳: 탐사했고, 내 땅이고, 지구·건물·시설·공사가 하나도 없는 청크.
+ *  - 고를 수 있는 곳: 탐사했고, 내 땅이고, **안정된 땅**(전선·최근 24시간 전쟁터가 아님,
+ *    sim/military/stability.ts)이고, 지구·건물·시설·공사가 하나도 없는 청크.
  *    이미 지나가는 도로는 그대로 두고 새 도로망에 끼워 쓴다.
  *  - 새 도로망은 **기존 도로와 이어진 것만** 놓는다. 구역 테두리(또는 안)에 기존 도로가
  *    한 칸도 없으면 짓지 않는다.
@@ -92,6 +93,8 @@ export interface AutoBuildSim {
     start(tx: number, ty: number, kind: number, cityLevel: number): string;
   };
   spend(amount: number): boolean;
+  /** 전선·최근 전쟁터면 그 이유(sim/military/stability.ts). */
+  warUnrest(cx: number, cy: number): string;
 }
 
 export interface ChunkRect {
@@ -156,6 +159,9 @@ export function chunkRectOf(
 export function chunkProblem(world: World, sim: AutoBuildSim, cx: number, cy: number): string {
   if (!world.isExplored(cx, cy)) return '아직 개척하지 않은 땅';
   if (!sim.territory.isOwned(cx, cy)) return '내 땅이 아님';
+  // 안정된 땅에서만: 전선이거나 최근에 전쟁이 난 곳은 안 된다.
+  const unrest = sim.warUnrest(cx, cy);
+  if (unrest) return unrest;
   let land = 0;
   const x0 = cx * CHUNK_SIZE,
     y0 = cy * CHUNK_SIZE;
