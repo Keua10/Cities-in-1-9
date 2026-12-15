@@ -18,14 +18,14 @@
  */
 
 /** 도시 초반 유예(게임일). 이 기간에는 게이트가 전혀 작동하지 않는다. */
-export const ESSENTIAL_GRACE_DAYS = 10;
+export const ESSENTIAL_GRACE_DAYS = 20;
 /** 유예가 끝난 뒤 게이트가 100% 로 차오르는 데 걸리는 기간(게임일). */
 export const ESSENTIAL_RAMP_DAYS = 10;
 
 /** 하수가 전혀 없을 때 허용되는 입주 상한. 0 이 아니라 "살기 힘든 동네". */
-export const NO_SEWER_CEILING = 0.35;
+export const NO_SEWER_CEILING = 0.7;
 /** 연결만 되어 있으면 보장되는 최소 상한. 용량 부족을 즉사로 만들지 않는다. */
-export const CONNECTED_FLOOR = 0.25;
+export const CONNECTED_FLOOR = 0.4;
 
 /** 신축이 허용되는 최소 인프라 준비도. 이보다 낮은 땅에는 건물이 서지 않는다. */
 export const BUILD_READINESS_MIN = 0.5;

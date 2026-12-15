@@ -165,7 +165,7 @@ export const INDUSTRY_EXPORT_BASE = 45;
  * 수요가 늘 땅보다 조금 앞서 있어야 도시가 계속 자라고, 청크가 꽉 차면
  * 재건축으로 넘어간다.
  */
-export const EXPORT_PER_SQRT_POP = 120;
+export const EXPORT_PER_SQRT_POP = 160;
 
 /** 수요는 매 틱 이 비율만큼만 목표값으로 움직인다. 급격히 튀는 걸 막는다. */
 export const DEMAND_SMOOTH = 0.2;
@@ -181,9 +181,9 @@ export const DEMAND_SMOOTH = 0.2;
  *   너무 많이 지으면 -> 공실 -> 입주율 하락 -> 성장 압력 소멸 -> 성장 정지
  * 건물을 헐지 않고도 과잉 건설이 저절로 벌을 받는다.
  */
-export const GROWTH_PRESSURE = 0.6;
+export const GROWTH_PRESSURE = 0.8;
 /** 이 입주율을 넘어야 성장 압력이 생긴다. */
-export const OCCUPANCY_HEALTHY = 0.72;
+export const OCCUPANCY_HEALTHY = 0.65;
 
 /* ---------------- 만족도 / 입주율 ---------------- */
 
@@ -211,12 +211,12 @@ export const INDUSTRY_NUISANCE_MAX = 0.35;
 export const REDEVELOPMENT_SECTOR_SIZE = 16;
 
 /** 매 틱 한 청크에서 새로 지을 수 있는 건물 수 상한(32칸 청크 기준). */
-export const MAX_BUILDS_PER_TICK = 1;
+export const MAX_BUILDS_PER_TICK = 2;
 /** 매 틱 한 청크에서 재건축할 수 있는 건물 수 상한. */
 export const MAX_REBUILDS_PER_TICK = 1;
 
 /** 재건축 최소 나이(게임 일). 이보다 어린 건물은 절대 헐리지 않는다. */
-export const REBUILD_MIN_AGE_DAYS = 30;
+export const REBUILD_MIN_AGE_DAYS = 20;
 
 /**
  * 재건축이 걸리는 수요 격차.
