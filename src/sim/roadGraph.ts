@@ -68,6 +68,13 @@ export class RoadField {
    * 건물의 통근 거리. footprint 에 맞닿은 도로 중 가장 가까운 값을 쓴다.
    * 도로에 안 닿아 있으면 UNREACHABLE.
    */
+  /** 부지 둘레에 도로 칸이 하나라도 맞닿아 있는가(통근 거리와 별개로 "길에 닿았나"만 본다). */
+  touchesRoad(world: World, tx: number, ty: number, span: number): boolean {
+    for (const [rx, ry] of edgeNeighbors(tx, ty, span))
+      if (world.getBuild(rx, ry) === Build.Road) return true;
+    return false;
+  }
+
   commuteFor(tx: number, ty: number, span: number, zone: number): number {
     let best = ROAD_DIST_UNREACHABLE;
     for (const [rx, ry] of edgeNeighbors(tx, ty, span)) {

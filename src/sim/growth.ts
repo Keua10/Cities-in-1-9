@@ -316,7 +316,7 @@ function buildPass(world: World, p: Parcel, ctx: GrowthContext): GrowthResult {
     while (level > 1 && !plotFits(world, tx, ty, level, zone)) level--;
 
     const cost = BUILD_COST[level - 1];
-    if (ctx.money - spent < cost) break; // 돈이 없으면 이번 틱은 여기까지
+    if (cost > 0 && ctx.money - spent < cost) break; // 돈이 없으면 이번 틱은 여기까지
 
     world.placeBuilding(tx, ty, zone, level, ctx.today);
     chargeDemand(ctx, zone, level, 1);
@@ -384,7 +384,7 @@ function rebuildPass(world: World, p: Parcel, ctx: GrowthContext): GrowthResult 
       if (ctx.blocksRebuild?.(tx, ty, target)) continue;
 
       const cost = Math.round(BUILD_COST[target - 1] * REBUILD_SURCHARGE);
-      if (ctx.money - spent < cost) return { built, demolished, spent };
+      if (cost > 0 && ctx.money - spent < cost) return { built, demolished, spent };
 
       // 부지 안의 건물을 전부 헌다. rebuildFits 가 삐져나온 건물이 없음을
       // 이미 확인했으므로 부지 밖 칸이 비는 일은 없다.

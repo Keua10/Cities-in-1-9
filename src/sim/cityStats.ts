@@ -18,6 +18,8 @@ export interface CityStats {
   occupancy: number;
   /** 도로에 닿지 않아 아무도 못 들어오는 건물 수. */
   strandedBuildings: number;
+  /** 도로엔 닿았지만 같은 도로망에 상대편(주거↔상업·공업)이 없어 아무도 못 들어오는 건물 수. */
+  noCommuteBuildings: number;
   /** 전기·상수·하수가 모자라 입주가 막힌 건물 수 (수정사항 1 · 13). */
   utilityStarvedBuildings: number;
   /** 도시 평균 환경도 0~1 (수정사항 4). */

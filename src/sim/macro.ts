@@ -185,6 +185,7 @@ export class MacroSim {
     roads: 0,
     occupancy: 0,
     strandedBuildings: 0,
+    noCommuteBuildings: 0,
     utilityStarvedBuildings: 0,
     environment: 0,
     dailyIncome: 0,
@@ -551,24 +552,31 @@ export class MacroSim {
     const info = this.world.buildingCovering(tx, ty);
     if (!info || info.kind !== null) return [];
     const out: BuildingAlert[] = [];
-    if (this.roadField.commuteFor(tx, ty, info.level, info.zone) >= ROAD_DIST_UNREACHABLE)
-      out.push('road');
+    // "길에 안 닿음"과 "길은 닿았는데 이어진 일터(또는 집)가 없음"을 나눈다.
+    // 예전에는 둘 다 'road' 라서, 주거만 지은 도시에서 도로 옆 집이 전부
+    // "도로에 연결되지 않았습니다"로 떴다(2026-12-15).
+    if (!this.roadField.touchesRoad(this.world, info.tx, info.ty, info.level)) out.push('road');
+    else if (this.roadField.commuteFor(tx, ty, info.level, info.zone) >= ROAD_DIST_UNREACHABLE)
+      out.push('commute');
     if (this.power.supplyAt(info.tx, info.ty) <= 0) out.push('power');
     const water = this.water.statusAt(info.tx, info.ty);
     if (water.supply <= 0) out.push('water');
     if (water.drainage <= 0) out.push('sewer');
-    if (
-      (water.contamination > 0 && water.supply > 0) ||
-      (this.environmentPartsAt(tx, ty)?.pollution ?? 0) >= 0.08
-    )
-      out.push('pollution');
+    // 오염 경고는 실제로 입주가 깎이는 건물에만 띄운다. 공업은 pollutionCeiling 이 늘 1 이라
+    // 오염 때문에 막히지 않는데도 "입주가 제한됩니다"가 떠서 헷갈렸다(2026-12-15).
+    const pollution = Math.max(
+      water.supply > 0 ? water.contamination : 0,
+      this.environmentPartsAt(tx, ty)?.pollution ?? 0,
+    );
+    if (pollution > 0 && pollutionCeiling(info.zone, pollution) < 0.95) out.push('pollution');
     for (const kind of [FAC_FIRE, FAC_POLICE, FAC_HOSPITAL]) {
       if (this.services.qualityAt(info.tx, info.ty, info.level, kind) < 0.75) {
         out.push(kind === FAC_FIRE ? 'fire' : kind === FAC_POLICE ? 'police' : 'health');
       }
     }
     const env = this.environmentAt(tx, ty);
-    if (env !== null && env < ENVIRONMENT_WARNING) out.push('environment');
+    // 환경도가 입주를 깎는 것은 주거뿐(environmentCeiling). 상업·공업에는 띄우지 않는다.
+    if (info.zone === ZONE_R && env !== null && env < ENVIRONMENT_WARNING) out.push('environment');
     return out;
   }
 
@@ -829,7 +837,6 @@ export class MacroSim {
     };
 
     for (const p of this.world.developedParcels()) {
-      if (ctx.money <= 0) break;
       const r = growParcel(this.world, p, ctx);
       if (r.spent > 0) {
         this.macro.money -= r.spent;
@@ -863,6 +870,7 @@ export class MacroSim {
     let buildings = 0;
     let roads = 0;
     let stranded = 0;
+    let noCommute = 0;
     let starved = 0;
     let environmentSum = 0;
     let capacityTotal = 0;
@@ -939,7 +947,10 @@ export class MacroSim {
           const ty = baseY + ly;
 
           const dist = this.roadField.commuteFor(tx, ty, level, zone);
-          if (dist >= ROAD_DIST_UNREACHABLE) stranded++;
+          if (dist >= ROAD_DIST_UNREACHABLE) {
+            if (this.roadField.touchesRoad(this.world, tx, ty, level)) noCommute++;
+            else stranded++;
+          }
 
           const congestion = this.congestion?.routeCongestionFor(tx, ty) ?? 0;
 
@@ -1106,6 +1117,7 @@ export class MacroSim {
       roads,
       occupancy: capacityTotal === 0 ? 0 : filledTotal / capacityTotal,
       strandedBuildings: stranded,
+      noCommuteBuildings: noCommute,
       utilityStarvedBuildings: starved,
       environment: buildings === 0 ? 0 : environmentSum / buildings,
       dailyIncome: this.stats.dailyIncome,

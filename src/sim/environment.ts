@@ -134,6 +134,7 @@ export function environmentScore(p: EnvironmentParts): number {
  */
 export type BuildingAlert =
   | 'road'
+  | 'commute'
   | 'power'
   | 'water'
   | 'sewer'
@@ -145,6 +146,8 @@ export type BuildingAlert =
 
 export const ALERT_LABELS: Record<BuildingAlert, string> = {
   road: '도로에 연결되지 않았습니다',
+  commute:
+    '도로로 이어진 곳에 상대편이 없습니다. 주거는 상업·공업(일터)과, 상업·공업은 주거와 같은 도로망으로 이어져야 합니다',
   power: '전기가 들어오지 않습니다',
   water: '물이 들어오지 않습니다',
   sewer: '하수가 처리되지 않습니다',

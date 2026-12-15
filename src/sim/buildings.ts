@@ -90,7 +90,13 @@ export function capacityOf(zone: number, level: number): number {
   return JOB_CAPACITY_I[i];
 }
 
-export const BUILD_COST: readonly number[] = [220, 1_400, 6_200];
+/**
+ * 지구 건물(주거·상업·공업)의 신축·재건축 비용. **시 예산에서 빠지지 않는다**(0).
+ * 민간이 짓는 건물이라 시가 낼 돈이 아니다. 시가 내는 것은 도로·시설·배관 같은 공공 공사뿐.
+ * 예전 값 [220, 1_400, 6_200] 은 집이 설 때마다 시 돈을 깎아 "주택을 지었는데 돈이 나간다"는
+ * 혼란을 만들었다(2026-12-15 서버 오픈 피드백).
+ */
+export const BUILD_COST: readonly number[] = [0, 0, 0];
 export const REBUILD_SURCHARGE = 1.4;
 
 export const ZONE_KEYS: readonly string[] = ['R', 'C', 'I'];
