@@ -5,7 +5,7 @@ import { tileToWorldX, tileToWorldY } from '../core/iso';
 import { FACILITY_SPECS } from '../sim/facilities';
 import { CITY_LEVELS, FACILITY_UNLOCK_LEVEL } from '../sim/progression';
 import { POWER_SPECS, WIRE_COST } from '../sim/config/power';
-import { PIPE_COST, WATER_SPECS } from '../sim/config/water';
+import { FAC_SEPTIC, PIPE_COST, PIPE_SEWER, PIPE_WATER } from '../sim/config/water';
 import { COST_ROAD, COST_ZONE } from '../sim/config/macro';
 import type { World } from '../world/world';
 import { Celebrations } from './celebrate';
@@ -93,8 +93,11 @@ const PUMP_KIND = 7;
 const OUTFALL_KIND = 9;
 const FIRE_KIND = 0;
 const POWER_PAY = FACILITY_SPECS[WIND_KIND].cost + WIRE_COST * 30;
+const SEPTIC_KIND = FAC_SEPTIC;
 const WATER_PAY =
-  FACILITY_SPECS[PUMP_KIND].cost + FACILITY_SPECS[OUTFALL_KIND].cost + PIPE_COST * 60;
+  FACILITY_SPECS[PUMP_KIND].cost +
+  Math.max(FACILITY_SPECS[OUTFALL_KIND].cost, FACILITY_SPECS[SEPTIC_KIND].cost) +
+  PIPE_COST * 60;
 const FIRE_PAY = FACILITY_SPECS[FIRE_KIND].cost;
 
 const cat = (id: string) => `#tools [data-category="${id}"]`;
@@ -290,12 +293,15 @@ const STEPS: readonly Step[] = [
     title: '상수도·하수도',
     lines: [
       '물이 들어오고 나가야 사람이 살지.',
-      '펌프로 물을 끌어오고 관으로 동네까지 잇게. 관은 직접 이은 칸끼리만 이어진다네.',
+      '펌프로 물을 끌어오고, 쓴 물은 하수 시설로 내보내게. 관은 직접 이은 칸끼리만 이어진다네.',
     ],
-    why: '물이 없어도 크지 못한다네. 상수도와 하수도는 따로, 한 칸 이상 떨어뜨려 깔아야 하지. 방류구는 강가에만 지을 수 있다네.',
+    why: '물이 없으면 크지 못하고, 하수가 안 빠지면 반쯤밖에 안 찬다네. 상수관과 하수관은 같은 줄에 겹쳐 깔아도 섞이지 않지. 강가면 방류구, 아니면 정화조를 쓰게.',
     pay: WATER_PAY,
-    task: '[수도]에서 급수나 하수 시설을 지어 보게',
-    done: { tool: (t, k) => t === 'facility' && !!WATER_SPECS[k] },
+    task: '[수도]에서 펌프와 하수 시설을 짓고 관으로 동네까지 이어 보게',
+    // 말로만 안내할 때도 시설만 놓고 넘어가지 않는다. 물과 하수가 실제로 돌아야 한다.
+    done: {
+      check: (sim) => sim.water.hasActivePlant(PIPE_WATER) && sim.water.hasActivePlant(PIPE_SEWER),
+    },
     guide: (g) => {
       const s = g.site;
       if (!s) return null;
@@ -305,12 +311,11 @@ const STEPS: readonly Step[] = [
       // 상수도관: 도로 줄을 따라(펌프가 도로에 닿아 있으니 관과도 닿는다).
       const a = { tx: s.x, ty: s.y };
       const b = { tx: s.x + s.len - 1, ty: s.y };
-      if (lineOk(g.tools, 'waterPipe', a, b))
-        g.line('water', '수도', 'waterPipe', '상수도관', a, b);
+      if (!lineOk(g.tools, 'waterPipe', a, b)) return null;
+      g.line('water', '수도', 'waterPipe', '상수도관', a, b);
       // 하수: 강가에 방류구를 놓을 수 있으면 방류구 + 동네 위쪽 줄로 하수도관.
       const out = findFacility(g.tools, g.env.world, OUTFALL_KIND, siteCenter(s), 14);
       if (out) {
-        g.facility('water', '수도', OUTFALL_KIND, out);
         const span = FACILITY_SPECS[OUTFALL_KIND].span;
         const row = s.y - 4;
         const start = {
@@ -323,18 +328,28 @@ const STEPS: readonly Step[] = [
           lineOk(g.tools, 'sewerPipe', start, corner) &&
           lineOk(g.tools, 'sewerPipe', corner, far)
         ) {
+          g.facility('water', '수도', OUTFALL_KIND, out);
           if (start.ty !== corner.ty)
             g.line('water', '수도', 'sewerPipe', '하수도관', start, corner);
           g.line('water', '수도', 'sewerPipe', '하수도관', corner, far);
+          return g.plan();
         }
       }
+      // 강이 없거나 방류구 길이 막히면: 정화조 + 도로 줄에 하수도관(상수관과 겹쳐도 된다).
+      const septic = findFacility(g.tools, g.env.world, SEPTIC_KIND, {
+        tx: s.x + s.len,
+        ty: s.y + 1,
+      });
+      if (!septic) return null;
+      g.facility('water', '수도', SEPTIC_KIND, septic);
+      g.line('water', '수도', 'sewerPipe', '하수도관', a, b);
       return g.plan();
     },
   },
   {
     title: '첫 입주',
     lines: ['자, 이제 기다려 보게.', '처음 한동안은 사람들이 아주 빨리 몰려든다네.'],
-    why: '처음 40분은 빨리 크는 시기일세. 시간은 대륙의 모두가 같이 쓴다네.',
+    why: '처음 40분은 빨리 크는 시기일세. 한참 지나도 아무도 안 오면 물·하수관이 동네까지 이어졌는지 보게.',
     task: '첫 주민이 들어올 때까지 기다려 보게',
     done: { check: (sim) => sim.stats.population > 0 },
   },

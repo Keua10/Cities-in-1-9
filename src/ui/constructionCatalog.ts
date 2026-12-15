@@ -152,8 +152,8 @@ tool('transport', 'runway', '활주로', RUNWAY_COST, '일직선으로 설치 ·
 tool('transport', 'taxiway', '유도로', TAXIWAY_COST, '공항 터미널과 활주로를 연결');
 tool('power', 'wire', '전선', WIRE_COST, '건물 사이 전력 공유 · 빈 땅은 전선으로 연결');
 tool('power', 'wireErase', '전선 철거', 0, '전선만 제거 · 지상 건물 보존');
-tool('water', 'waterPipe', '상수도관', PIPE_COST, '급수 반경 4칸 · 하수도관과 한 칸 이상 간격');
-tool('water', 'sewerPipe', '하수도관', PIPE_COST, '하수 반경 4칸 · 상수도관과 한 칸 이상 간격');
+tool('water', 'waterPipe', '상수도관', PIPE_COST, '급수 반경 4칸 · 하수도관과 겹쳐 깔아도 됨');
+tool('water', 'sewerPipe', '하수도관', PIPE_COST, '하수 반경 4칸 · 상수도관과 겹쳐 깔아도 됨');
 tool('water', 'pipeErase', '배관 철거', 0, '배관만 제거 · 지상 건물 보존');
 tool(
   'environment',
