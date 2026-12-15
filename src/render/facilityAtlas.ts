@@ -34,6 +34,8 @@ export const FACILITY_ATLAS_COLUMN: readonly number[] = [
   4, 21, 22,
   // 피드백 2차: 2단계(대형) 시설 13종, 모두 4칸 0~12
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+  // 75 정화조(2칸) 13
+  13,
 ];
 /** facilities-v2.png 에 들어 있는 시설(0~25). 그 뒤는 코드로 그린다. */
 export const FACILITY_SHEET_KINDS = 26;

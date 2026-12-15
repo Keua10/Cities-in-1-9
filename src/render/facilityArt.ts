@@ -840,11 +840,26 @@ function tier2Art(a: PixelArt, kind: number, n: number): void {
   office(a, 0.2, 3.2, 0.7, 0.5, 8, M.cream);
 }
 
+/** 75 정화조: 낮은 콘크리트 탱크 두 개, 점검 뚜껑, 작은 펌프실. */
+function septicArt(a: PixelArt): void {
+  a.slab(0.1, 0.1, 1.8, 1.8, 0, 'stone', 'shadow');
+  a.box(0.2, 0.2, 0.7, 1.1, 5, M.steel);
+  a.box(1.05, 0.2, 0.7, 1.1, 5, M.steel);
+  for (const u of [0.42, 1.27]) a.slab(u, 0.5, 0.26, 0.26, 6, 'stoneDark');
+  a.box(0.3, 1.45, 0.55, 0.4, 9, M.cream);
+  a.box(1.15, 1.5, 0.12, 0.3, 3, M.blue);
+  a.box(1.35, 1.5, 0.12, 0.3, 3, M.blue);
+}
+
 /** All civic facilities share the residential pixel grid and prop dimensions. */
 export function facilityArt(kind: number): PixelArt {
   const n = FACILITY_SPAN[kind],
     a = new PixelArt(n * 64);
   a.ground(n, kind === 4 || kind === 5 || kind === 16 || kind === 68 || (kind >= 27 && kind <= 32));
+  if (kind === 75) {
+    septicArt(a);
+    return a;
+  }
   if (kind >= 62) {
     tier2Art(a, kind, n);
     return a;
