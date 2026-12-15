@@ -11,6 +11,7 @@ export interface CityAdviceInput {
     | 'buildings'
     | 'occupancy'
     | 'strandedBuildings'
+    | 'noCommuteBuildings'
     | 'utilityStarvedBuildings'
     | 'environment'
     | 'overloadedFacilities'
@@ -44,6 +45,10 @@ export function cityAdvice(input: CityAdviceInput): CityAdvice {
     issues.push(`수질 오염 ${w.contaminatedBuildings}채 · 상수관과 하수관의 접촉을 확인하세요.`);
   if (s.strandedBuildings > 0)
     issues.push(`도로 미연결 ${s.strandedBuildings}채 · 건물에서 도로까지 연결하세요.`);
+  if (s.noCommuteBuildings > 0)
+    issues.push(
+      `오갈 곳 없음 ${s.noCommuteBuildings}채 · 같은 도로망에 주거와 상업·공업을 함께 두세요.`,
+    );
   if (s.utilityStarvedBuildings > 0)
     issues.push(
       `전기·상하수 부족으로 입주가 막힌 건물 ${s.utilityStarvedBuildings}채 · 발전소·배관을 먼저 연결하세요.`,

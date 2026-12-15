@@ -578,6 +578,14 @@ const HINTS: readonly Hint[] = [
     ],
   },
   {
+    id: 'noCommute',
+    test: (s) => s.stats.noCommuteBuildings > 0,
+    lines: [
+      '집은 지었는데 일할 곳이 없구먼.',
+      '사람은 일터로 오갈 수 있어야 들어온다네. 같은 도로에 상업이나 공업 지구도 지정해 주게.',
+    ],
+  },
+  {
     id: 'utility',
     test: (s) => s.stats.utilityStarvedBuildings > 0,
     lines: [
