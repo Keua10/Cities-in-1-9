@@ -3,6 +3,7 @@ import { CHUNK_SIZE, TILE_HH, TILE_HW } from '../core/constants';
 import { tileToWorldX, tileToWorldY } from '../core/iso';
 import { RESOURCE_COLORS } from '../sim/config/resources';
 import { depositAt } from '../world/deposits';
+import { dedupePath } from './dedupePath';
 import type { World } from '../world/world';
 
 /**
@@ -47,12 +48,14 @@ export class ResourceLayer {
         const t0y = cy * CHUNK_SIZE;
         const t1x = t0x + CHUNK_SIZE - 1;
         const t1y = t0y + CHUNK_SIZE - 1;
-        const pts: number[] = [];
+        const raw: number[] = [];
         const step = 4;
-        for (let x = t0x; x <= t1x; x += step) pts.push(...corner(x, t0y, 0, -1));
-        for (let y = t0y; y <= t1y; y += step) pts.push(...corner(t1x, y, 1, 0));
-        for (let x = t1x; x >= t0x; x -= step) pts.push(...corner(x, t1y, 0, 1));
-        for (let y = t1y; y >= t0y; y -= step) pts.push(...corner(t0x, y, -1, 0));
+        for (let x = t0x; x <= t1x; x += step) raw.push(...corner(x, t0y, 0, -1));
+        for (let y = t0y; y <= t1y; y += step) raw.push(...corner(t1x, y, 1, 0));
+        for (let x = t1x; x >= t0x; x -= step) raw.push(...corner(x, t1y, 0, 1));
+        for (let y = t1y; y >= t0y; y -= step) raw.push(...corner(t0x, y, -1, 0));
+        const pts = dedupePath(raw, true);
+        if (pts.length < 6) continue;
         g.poly(pts, true);
         g.fill({ color, alpha: 0.18 + 0.32 * share });
         g.poly(pts, true);
