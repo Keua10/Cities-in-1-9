@@ -1,9 +1,8 @@
 import { parseChunkKey } from '../../core/iso';
 import { reducedMotion } from '../../core/motion';
-import { OCCUPY_SECONDS, UNIT_SPECS, VISION_CHUNKS } from '../../sim/config/military';
+import { OCCUPY_SECONDS, UNIT_SPECS } from '../../sim/config/military';
 import { unitPosition, type Unit } from '../../sim/military/army';
 import type { ArmySystem } from '../../sim/military/armySystem';
-import { visionAt } from '../../sim/military/weather';
 import type { MapView } from './mapView';
 import { UNIT_LETTER, type MapSelection } from './shared';
 
@@ -290,20 +289,9 @@ function paintOccupied(
 }
 
 /** 적 부대가 보이는가: 내 부대·영토에서 시야(2청크, 밤에는 절반) 안, 또는 레이더 안. */
-function enemyVisibility(army: ArmySystem): (e: Unit) => boolean {
-  const radar = army.visionSources();
-  const vis = visionAt(Date.now(), VISION_CHUNKS);
-  const owned = army.mySide().owned;
-  return (e) => {
-    for (const u of army.units)
-      if (u.state !== 'training' && Math.max(Math.abs(u.cx - e.cx), Math.abs(u.cy - e.cy)) <= vis)
-        return true;
-    for (let dy = -vis; dy <= vis; dy++)
-      for (let dx = -vis; dx <= vis; dx++) if (owned.has(`${e.cx + dx},${e.cy + dy}`)) return true;
-    for (const r of radar)
-      if (Math.max(Math.abs(r.cx - e.cx), Math.abs(r.cy - e.cy)) <= r.r) return true;
-    return false;
-  };
+/** 보이는 적 부대인가(armySystem.enemyVisible 로 옮김). */
+export function enemyVisibility(army: ArmySystem): (e: Unit) => boolean {
+  return army.enemyVisible();
 }
 
 /** 위에서부터 시계 방향으로 차오르는 진행 고리(f = 0~1). */
