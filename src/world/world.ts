@@ -94,8 +94,15 @@ export interface Parcel {
   buildingCount: number;
   /** 건물이 바뀔 때마다 올린다. 건물 메시가 이 값을 보고 다시 굽는다. */
   bldRevision: number;
-  /** 재건축 후보를 훑던 자리. 매 틱 청크 전체를 훑지 않기 위한 커서. */
+  /** 신축 후보를 훑던 자리. 매 틱 청크 전체를 훑지 않기 위한 커서. */
   scanCursor: number;
+  /**
+   * 재건축 후보를 훑던 자리. 신축과 **따로** 둔다.
+   * 한 커서를 나눠 쓰면 신축이 실패한 틱마다 재건축이 다음 구간을 가져가서,
+   * 청크 칸 수가 두 예산의 합으로 나누어떨어질 때 신축 패스가 영영 못 보는
+   * 줄이 생긴다(도로에 닿은 주거 줄이 거기 걸리면 집이 한 채도 안 선다).
+   */
+  rebuildCursor: number;
 }
 
 export interface Chunk {
@@ -256,6 +263,7 @@ export class World {
         buildingCount: 0,
         bldRevision: 0,
         scanCursor: 0,
+        rebuildCursor: 0,
       };
       this.parcels.set(key, p);
     }
@@ -1006,6 +1014,7 @@ export class World {
       p.buildingCount = 0;
       p.bldRevision++;
       p.scanCursor = 0;
+      p.rebuildCursor = 0;
       this.markDirty(p.key, true);
     }
     // 지형 배열은 좌표에서 다시 만들어진다. 메모리에 있던 청크만 버리면 된다.
@@ -1143,4 +1152,5 @@ export function recountParcel(p: Parcel): void {
   p.buildingCount = buildings;
   p.bldRevision++;
   p.scanCursor = 0;
+  p.rebuildCursor = 0;
 }
