@@ -48,6 +48,7 @@ import { EffectLayer } from './effectLayer';
 import { PollutionLayer } from './pollutionLayer';
 import { UtilityLayer, type UtilityMode } from './utilityLayer';
 import { ResourceLayer } from './resourceLayer';
+import { dedupePath } from './dedupePath';
 import type { MacroSim } from '../sim/macro';
 import type { PowerField } from '../sim/power';
 import type { WaterField } from '../sim/water';
@@ -819,7 +820,7 @@ function baseBorderPath(
     corner(t0x, ty, -1, 0);
     corner(t0x, ty, 0, -1);
   }
-  return out;
+  return dedupePath(out, true);
 }
 
 /** 영토 경계(바깥 청크와 맞닿은 변만), 끊긴 청크, 수도, 이전 중인 새 수도. */
@@ -846,7 +847,7 @@ function territoryBorders(
         point(line, tx, t0y, 0, -1);
         point(line, tx, t0y, 1, 0);
       }
-      owned.push(line);
+      owned.push(dedupePath(line, false));
     }
     if (!t.isOwned(cx + 1, cy)) {
       const line: number[] = [];
@@ -854,7 +855,7 @@ function territoryBorders(
         point(line, t1x, ty, 1, 0);
         point(line, t1x, ty, 0, 1);
       }
-      owned.push(line);
+      owned.push(dedupePath(line, false));
     }
     if (!t.isOwned(cx, cy + 1)) {
       const line: number[] = [];
@@ -862,7 +863,7 @@ function territoryBorders(
         point(line, tx, t1y, 0, 1);
         point(line, tx, t1y, -1, 0);
       }
-      owned.push(line);
+      owned.push(dedupePath(line, false));
     }
     if (!t.isOwned(cx - 1, cy)) {
       const line: number[] = [];
@@ -870,7 +871,7 @@ function territoryBorders(
         point(line, t0x, ty, -1, 0);
         point(line, t0x, ty, 0, -1);
       }
-      owned.push(line);
+      owned.push(dedupePath(line, false));
     }
   }
   const rectPath = (r: { cx: number; cy: number; span: number }) =>
