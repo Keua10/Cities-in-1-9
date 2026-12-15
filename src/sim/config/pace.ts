@@ -37,6 +37,11 @@ export const START_BOOST_MS = 40 * 60 * 1000;
 export const START_BOOST_BUILD = 10;
 /** 버프 중 수입 배수(유지비는 그대로). */
 export const START_BOOST_INCOME = 10;
+/**
+ * 버프 중 신축 속도: 한 청크에서 한 틱에 새로 서는 건물 수.
+ * 튜토리얼이 "처음엔 사람들이 아주 빨리 몰려든다" 고 약속하는 부분이 이것이다.
+ */
+export const START_BOOST_BUILDS_PER_TICK = 6;
 
 /* ---------------- 공사 기간 (실제 시간, 초) ---------------- */
 
@@ -133,6 +138,7 @@ export const CONSTRUCTION_SECONDS: readonly number[] = [
   45 * MIN,
   150 * MIN,
   120 * MIN,
+  20, // 75 정화조
 ];
 
 /** 표에 없는 시설(새로 추가했는데 표를 안 고친 경우)은 일반 등급으로 본다. */

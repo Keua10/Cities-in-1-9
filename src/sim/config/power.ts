@@ -33,6 +33,7 @@ export const POWER_SPECS: Readonly<Record<number, { capacity: number }>> = {
 /** Parks and the STEP 5-reserved communication tower do not consume power. */
 export function facilityPowerDemand(kind: number): number {
   if (POWER_SPECS[kind] || kind === 4 || kind === 5 || kind === FAC_COMM_TOWER) return 0;
+  if (kind === 75) return 0; // 정화조: 전기 없이 돈다(config/water.ts FAC_SEPTIC)
   const demand = [80, 80, 200, 120, 0, 0, 100, 120, 300, 80, 200, 0, 0, 0, 250, 100, 20][kind];
   if (demand !== undefined) return demand;
   if (kind === FAC_AIRPORT) return 750;
