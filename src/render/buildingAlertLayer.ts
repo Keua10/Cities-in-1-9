@@ -11,6 +11,7 @@ import { groupAlerts, type AlertPoint, type AlertGroup } from './alertLayout';
 
 const COLORS: Record<BuildingAlert, number> = {
   road: 0xff7a59,
+  commute: 0xffa94d,
   power: 0xffd23f,
   water: 0x52cbff,
   sewer: 0xbc9164,
@@ -157,6 +158,13 @@ function glyph(g: Graphics, x: number, y: number, alert: BuildingAlert, color: n
       // 끊어진 길
       g.rect(x - 6, y - 1.5, 4, 3).fill(color);
       g.rect(x + 2, y - 1.5, 4, 3).fill(color);
+      break;
+    case 'commute':
+      // 오가는 화살표(일터 ↔ 집)
+      g.rect(x - 5, y - 4, 9, 2).fill(color);
+      g.poly([x + 4, y - 6, x + 7, y - 3, x + 4, y]).fill(color);
+      g.rect(x - 4, y + 2, 9, 2).fill(color);
+      g.poly([x - 4, y, x - 7, y + 3, x - 4, y + 6]).fill(color);
       break;
     case 'power':
       // 번개

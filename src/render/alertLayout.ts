@@ -10,6 +10,7 @@ export interface AlertGroup extends AlertPoint {
 }
 export const ALERT_PRIORITY: BuildingAlert[] = [
   'road',
+  'commute',
   'power',
   'water',
   'sewer',
