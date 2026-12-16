@@ -33,10 +33,11 @@ service cloud.firestore {
     match /meta/settings {
       allow read: if signedIn();
       allow write: if isAdmin()
-                   && request.resource.data.keys().hasOnly(['warsEnabled', 'notice', 'noticeAt'])
+                   && request.resource.data.keys().hasOnly(['warsEnabled', 'notice', 'noticeAt', 'economy'])
                    && request.resource.data.warsEnabled is bool
                    && request.resource.data.notice is string
-                   && request.resource.data.notice.size() <= 120;
+                   && request.resource.data.notice.size() <= 120
+                   && (!('economy' in request.resource.data) || request.resource.data.economy is map);
     }
 
     // 대륙 공통 시계(피드백 1차). 세계 시각 기준점과 배속(1 또는 평시 2). 누구나 옮길 수 있지만

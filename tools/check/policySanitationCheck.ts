@@ -25,7 +25,7 @@ import {
   facilityKindOfCode,
   isFacilityAnchor,
 } from '../../src/sim/buildings';
-import { TAX_PER_JOB, TAX_PER_RESIDENT } from '../../src/sim/simConstants';
+import { ECONOMY, TAX_PER_JOB, TAX_PER_RESIDENT } from '../../src/sim/simConstants';
 import { FAC_COMM_TOWER } from '../../src/sim/config/special';
 import { FAC_MINIPARK } from '../../src/sim/facilities';
 import { FAC_OCC_TOWER, FAC_TRENCH } from '../../src/sim/config/military';
@@ -125,9 +125,11 @@ sim.stats.tiers[ZONE_R][0].filled = 100;
 sim.stats.tiers[ZONE_C][0].filled = 50;
 sim.stats.tiers[ZONE_I][0].filled = 25;
 const baseline = sim.financeEstimate().income;
-assert.ok(Math.abs(baseline - (100 * TAX_PER_RESIDENT[0] + 75 * TAX_PER_JOB[0])) < 1e-9);
+assert.ok(
+  Math.abs(baseline - (100 * TAX_PER_RESIDENT[0] + 75 * TAX_PER_JOB[0]) * ECONOMY.taxMul) < 1e-9,
+);
 sim.setPolicies({ taxR: 0, taxC: 18, taxI: 9, serviceBudget: 70 });
-assert.ok(Math.abs(sim.financeEstimate().income - 125 * TAX_PER_JOB[0]) < 1e-9);
+assert.ok(Math.abs(sim.financeEstimate().income - 125 * TAX_PER_JOB[0] * ECONOMY.taxMul) < 1e-9);
 assert.ok(taxSatisfactionPenalty(sim.policies, ZONE_C) > 0);
 assert.ok(taxSatisfactionPenalty(sim.policies, ZONE_R) < 0);
 assert.equal(saved, 1);

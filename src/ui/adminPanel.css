@@ -79,3 +79,22 @@
 #admin-panel .admin-check input {
   width: auto;
 }
+
+.admin-eco-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0 12px;
+}
+#admin-panel .admin-eco-grid label {
+  gap: 4px;
+  margin: 8px 0;
+}
+.admin-eco-now {
+  margin: 4px 0;
+  color: #cfe3ea;
+}
+.admin-eco-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+}

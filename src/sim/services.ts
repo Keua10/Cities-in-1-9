@@ -11,12 +11,7 @@ import {
 } from './buildings';
 import { FACILITY_SPECS, touchesRoadTiles } from './facilities';
 import { edgeNeighbors } from './roadGraph';
-import {
-  AMENITY_SCORE_SCALE,
-  IDLE_UPKEEP_SHARE,
-  LOAD_SMOOTH,
-  SERVICE_FIELD_MAX_DIST,
-} from './simConstants';
+import { AMENITY_SCORE_SCALE, ECONOMY, LOAD_SMOOTH, SERVICE_FIELD_MAX_DIST } from './simConstants';
 import {
   FAC_INCINERATOR,
   FAC_CREMATORIUM,
@@ -157,7 +152,8 @@ export class ServiceField {
         sum += full;
         continue;
       }
-      const share = IDLE_UPKEEP_SHARE + (1 - IDLE_UPKEEP_SHARE) * Math.max(0, Math.min(1, use));
+      const idle = ECONOMY.idleUpkeepShare;
+      const share = idle + (1 - idle) * Math.max(0, Math.min(1, use));
       sum += full * share;
     }
     return sum;

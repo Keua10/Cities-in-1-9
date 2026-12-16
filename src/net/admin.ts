@@ -4,11 +4,13 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   setDoc,
   updateDoc,
   where,
 } from 'firebase/firestore';
+import type { EconomyTuning } from '../sim/config/economy';
 import { CEASEFIRE_PEACE_MS } from '../sim/config/war';
 import type { WarDoc } from '../sim/military/warRules';
 import { getFirebase } from './firebase';
@@ -26,9 +28,29 @@ export interface GameSettings {
   /** 모든 학생에게 접속할 때 보이는 공지. */
   notice: string;
   noticeAt: number;
+  /** 경제 밸런스 계수(관리자 도구). 없으면 기본값. */
+  economy?: Partial<EconomyTuning>;
 }
 
 const DEFAULT_SETTINGS: GameSettings = { warsEnabled: true, notice: '', noticeAt: 0 };
+
+/**
+ * 설정이 바뀔 때마다 부른다(접속 중인 학생에게도 경제 계수가 바로 적용되게).
+ * 반환값으로 구독을 끊는다. 서버가 없으면 아무것도 하지 않는다.
+ */
+export function watchSettings(cb: (s: GameSettings) => void): () => void {
+  const fb = getFirebase();
+  if (!fb) return () => {};
+  return onSnapshot(
+    doc(fb.db, 'meta', 'settings'),
+    (snap) =>
+      cb({
+        ...DEFAULT_SETTINGS,
+        ...(snap.exists() ? (snap.data() as Partial<GameSettings>) : {}),
+      }),
+    (err) => console.warn('설정 구독 실패', err),
+  );
+}
 
 export async function loadSettings(): Promise<GameSettings> {
   const fb = getFirebase();

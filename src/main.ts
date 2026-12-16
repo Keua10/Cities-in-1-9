@@ -67,7 +67,8 @@ import { Hud } from './ui/hud';
 import { FacilityFinder } from './ui/facilityFinder';
 import { requireSession } from './ui/loginScreen';
 import { askCityName } from './ui/cityNameDialog';
-import { loadSettings } from './net/admin';
+import { loadSettings, watchSettings } from './net/admin';
+import { applyEconomyTuning } from './sim/config/economy';
 import { formatMoney } from './ui/money';
 import { Minimap } from './ui/minimap';
 import { SaveBadge } from './ui/saveBadge';
@@ -103,6 +104,8 @@ async function boot(): Promise<void> {
   let city: CityDoc | null = null;
   let overrides = new Map<string, ChunkOverride>();
   let loadFailed = false;
+  // 게임 설정(공지·경제 계수)은 도시와 같이 읽는다. 경제 계수는 미접속 정산 전에 적용해야 한다.
+  const settingsLoad = session ? loadSettings() : null;
   if (session) {
     try {
       const loaded = await loadCity(session);
@@ -113,6 +116,8 @@ async function boot(): Promise<void> {
       loadFailed = true;
     }
   }
+
+  if (settingsLoad) applyEconomyTuning((await settingsLoad).economy);
 
   // 지도 v2: 기본 영역의 자리는 학생이 고른다. 아직 없으면(새 학생, 예전 지도에서
   // 초기화된 학생, 둘러보기) 시작 화면을 띄운다.
@@ -795,6 +800,7 @@ async function boot(): Promise<void> {
     loggedIn: Boolean(session),
     isAdmin: !!session?.isAdmin,
     getMoney: () => sim.money,
+    getFinance: () => sim.financeEstimate(sim.incomeMultiplier),
     setMoney: async (amount) => {
       if (saver.status === 'saving' || saver.status === 'conflict')
         throw new Error('저장 중이거나 다른 기기와 충돌했습니다. 저장 상태를 확인하세요.');
@@ -841,13 +847,15 @@ async function boot(): Promise<void> {
     }
   }
   // 공지(관리자 도구) — 새 공지면 한 번 보여 준다.
-  if (session)
-    void loadSettings().then((st) => {
+  if (settingsLoad)
+    void settingsLoad.then((st) => {
       if (st.notice && st.noticeAt !== macro.noticeSeenAt) {
         macro.noticeSeenAt = st.noticeAt;
         tools.announce(`📢 ${st.notice}`);
       }
     });
+  // 관리자가 경제 계수를 바꾸면 접속 중인 도시에도 바로 적용한다.
+  if (session) watchSettings((st) => applyEconomyTuning(st.economy));
   bindToolButtons(tools);
   const chrome = bindGameChrome(camera, tools, centerCamera);
   constructionPanel.onCancel = (tx, ty) => tools.cancelConstruction(tx, ty);

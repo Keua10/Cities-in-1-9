@@ -14,6 +14,8 @@ interface ToolbarDeps {
   /** 관리자 구글 계정인가. */
   isAdmin: boolean;
   getMoney: () => number;
+  /** 지금 도시의 하루 세입(지원금 포함)·지출. 경제 밸런스 칸에 보여 준다. */
+  getFinance: () => { income: number; upkeep: number; grant?: number };
   setMoney: (amount: number) => Promise<void>;
   /**
    * 도시를 통째로 지우고 다시 시작한다. 되돌릴 수 없다.

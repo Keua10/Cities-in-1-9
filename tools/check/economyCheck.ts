@@ -10,6 +10,7 @@ import {
   MS_PER_TICK,
   START_MONEY,
 } from '../../src/sim/simConstants';
+import { applyEconomyTuning, ECONOMY_DEFAULTS } from '../../src/sim/config/economy';
 import { FAC_AIRPORT_L3 } from '../../src/sim/config/special';
 import { Tools } from '../../src/ui/tools';
 import { seedCityIfEmpty } from '../../src/world/cityGen';
@@ -95,6 +96,15 @@ function emptyTown() {
   const f = sim.financeEstimate();
   assert.equal(f.grant, 0);
   assert.ok(f.income > f.upkeep * 1.8, `대도시 세입/지출 ${(f.income / f.upkeep).toFixed(2)}`);
+  // 관리자 계수: 세금·유지비 배수가 바로 반영되고, 범위 밖 값은 잘린다.
+  applyEconomyTuning({ taxMul: ECONOMY_DEFAULTS.taxMul * 2, upkeepMul: 0.5 });
+  const g = sim.financeEstimate();
+  assert.ok(Math.abs(g.taxes - f.taxes * 2) < 1e-6);
+  assert.ok(g.upkeep < f.upkeep);
+  assert.equal(applyEconomyTuning({ taxMul: -5, idleUpkeepShare: 9 }).taxMul, 0);
+  assert.equal(applyEconomyTuning({ idleUpkeepShare: 9 }).idleUpkeepShare, 1);
+  assert.deepEqual(applyEconomyTuning(null), { ...ECONOMY_DEFAULTS });
+  console.log('  OK   관리자 경제 계수: 세금 ×2 반영, 범위 자르기, 기본값 복귀');
   console.log(
     `  OK   생성 대도시: 세입 ${Math.round(f.income)} / 지출 ${Math.round(f.upkeep)} (×${(f.income / f.upkeep).toFixed(2)})`,
   );

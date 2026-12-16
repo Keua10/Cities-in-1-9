@@ -109,10 +109,8 @@ import {
   OCCUPANCY_HEALTHY,
   OFFLINE_SPEED,
   START_BOOST_BUILDS_PER_TICK,
-  START_BOOST_INCOME,
   START_BOOST_MS,
-  GRANT_BASE,
-  GRANT_UPKEEP_SHARE,
+  ECONOMY,
   PROSPERITY_FULL,
   RESIDENTS_PER_JOB,
   ROAD_DIST_UNREACHABLE,
@@ -332,20 +330,21 @@ export class MacroSim {
         (taxRate(policies, ZONE_I) / 9) *
         (1 + this.resources.summary.industryBonus);
     }
-    taxes *= incomeMul;
+    taxes *= ECONOMY.taxMul * incomeMul;
     // 식량: 남아서 내다 판 몫은 수입, 모자라 사 온 몫은 지출이다.
     const food = this.food.summary;
     const upkeep =
-      this.stats.roads * UPKEEP_ROAD_PER_DAY +
-      this.services.operatingUpkeep((kind) => this.utilityUse(kind)) +
-      this.water.upkeep +
-      this.power.upkeep +
+      (this.stats.roads * UPKEEP_ROAD_PER_DAY +
+        this.services.operatingUpkeep((kind) => this.utilityUse(kind)) +
+        this.water.upkeep +
+        this.power.upkeep) *
+        ECONOMY.upkeepMul +
       food.importCost +
       this.army.upkeepMoney;
-    const earned = taxes + food.exportIncome;
+    const earned = taxes + food.exportIncome * ECONOMY.foodExportMul;
     // 중앙정부 지원금: 모자란 만큼 메워 준다. 단, 한도가 있어 터무니없이 과하게 지으면 적자.
     const grant = this.grantsEnabled
-      ? Math.max(0, Math.min(upkeep - earned, upkeep * GRANT_UPKEEP_SHARE + GRANT_BASE))
+      ? Math.max(0, Math.min(upkeep - earned, upkeep * ECONOMY.grantShare + ECONOMY.grantBase))
       : 0;
     return { income: earned + grant, upkeep, grant, taxes };
   }
@@ -681,7 +680,7 @@ export class MacroSim {
   }
   /** 지금 수입 배수. 버닝 중이면 10, 아니면 1. 유지비에는 붙지 않는다. */
   get incomeMultiplier(): number {
-    return this.startBoostLeftMs > 0 ? START_BOOST_INCOME : 1;
+    return this.startBoostLeftMs > 0 ? ECONOMY.startBoostIncome : 1;
   }
   /** 플레이 시간 realMs 만큼 버닝을 쓰고, 실제로 버닝이 켜져 있던 ms 를 돌려준다. */
   private consumeBoost(realMs: number): number {
@@ -740,7 +739,7 @@ export class MacroSim {
       return;
     }
 
-    this.accrueFinance(deltaMs, boosted > 0 ? START_BOOST_INCOME : 1);
+    this.accrueFinance(deltaMs, boosted > 0 ? ECONOMY.startBoostIncome : 1);
     this.accumulatorMs += deltaMs;
     // 탭이 뒤로 갔다 오면 deltaMs 가 크게 튄다. 한 프레임에 도는 틱을 제한한다.
     let guard = 0;
@@ -1275,7 +1274,8 @@ export class MacroSim {
     const { income, upkeep } = this.financeEstimate(incomeMul);
     this.stats.dailyIncome = income;
     this.stats.dailyUpkeep = upkeep;
-    this.stats.facilityUpkeep = this.services.operatingUpkeep((kind) => this.utilityUse(kind));
+    this.stats.facilityUpkeep =
+      this.services.operatingUpkeep((kind) => this.utilityUse(kind)) * ECONOMY.upkeepMul;
     // One displayed life day earns exactly one quoted daily net amount.
     this.financeRemainder += ((income - upkeep) * deltaMs) / DAYTIME_DAY_MS;
     const won = Math.trunc(
@@ -1292,7 +1292,8 @@ export class MacroSim {
     const { income, upkeep } = this.financeEstimate();
     // 3.3단계: 시설 유지비가 붙는다. **도로가 끊겨 죽은 시설도 유지비를 낸다.**
     // 실제로 그렇고, 학생에게 도로 철거의 대가를 알려주는 신호이기도 하다.
-    const facilityUpkeep = this.services.operatingUpkeep((kind) => this.utilityUse(kind));
+    const facilityUpkeep =
+      this.services.operatingUpkeep((kind) => this.utilityUse(kind)) * ECONOMY.upkeepMul;
     this.stats.dailyIncome = income;
     this.stats.dailyUpkeep = upkeep;
     this.stats.facilityUpkeep = facilityUpkeep;

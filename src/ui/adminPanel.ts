@@ -3,6 +3,13 @@ import type { NatureSystem } from '../sim/nature';
 import './adminPanel.css';
 import { formatMoney, parseAdminMoney, toWon } from './money';
 import { activeWars, forceTruce, loadSettings, orderCity, saveSettings } from '../net/admin';
+import {
+  ECONOMY,
+  ECONOMY_DEFAULTS,
+  ECONOMY_FIELDS,
+  applyEconomyTuning,
+  type EconomyTuning,
+} from '../sim/config/economy';
 import { loadPublicCities } from '../net/publicCities';
 
 /**
@@ -21,6 +28,7 @@ export function bindAdminPanel(deps: {
   nature: NatureSystem;
   mapCenter: () => { tx: number; ty: number };
   getMoney: () => number;
+  getFinance: () => { income: number; upkeep: number; grant?: number };
   setMoney: (amount: number) => Promise<void>;
   resetCity: (mode: CityResetMode) => Promise<void>;
   loggedIn: boolean;
@@ -47,6 +55,15 @@ export function bindAdminPanel(deps: {
       <small>지시는 그 학생이 다음에 접속할 때 실행됩니다.</small>
       <div id="admin-city-list"><small>불러오는 중…</small></div>
     </fieldset>
+    <fieldset id="admin-economy"><legend>경제 밸런스</legend>
+      <small id="admin-eco-scope"></small>
+      <form id="admin-eco-form"><div class="admin-eco-grid">${ECONOMY_FIELDS.map(
+        (f) =>
+          `<label>${f.label}<input name="${f.key}" type="number" inputmode="decimal" min="${f.min}" max="${f.max}" step="${f.step}" required><small>${f.hint} · 기본 ${ECONOMY_DEFAULTS[f.key]}</small></label>`,
+      ).join('')}</div>
+      <p id="admin-eco-now" class="admin-eco-now"></p>
+      <div class="admin-eco-actions"><button type="button" id="admin-eco-default">기본값</button><button>계수 적용</button></div></form>
+    </fieldset>
     <fieldset id="admin-mine"><legend>내 도시</legend>
       <form id="admin-money"><label>도시 자금 설정 (원)<input name="amount" type="text" inputmode="numeric" required></label><small>0 ~ 1,000,000,000,000원 · 정수 입력</small><button>자금 적용</button></form>
       <button type="button" id="admin-generate">대도시 생성</button>
@@ -68,6 +85,44 @@ export function bindAdminPanel(deps: {
   for (const id of ['#admin-game', '#admin-wars-box', '#admin-cities-box'])
     dialog.querySelector<HTMLElement>(id)!.hidden = !server;
   bindNatureControls(mine, deps.nature, deps.mapCenter);
+  const ecoForm = dialog.querySelector<HTMLFormElement>('#admin-eco-form')!;
+  const ecoNow = dialog.querySelector<HTMLElement>('#admin-eco-now')!;
+  dialog.querySelector<HTMLElement>('#admin-eco-scope')!.textContent = server
+    ? '저장하면 모든 도시에 바로 적용됩니다(접속 중인 학생 포함).'
+    : '서버 없이 이 화면에만 적용됩니다.';
+  const ecoInput = (key: keyof EconomyTuning) =>
+    ecoForm.elements.namedItem(key) as HTMLInputElement;
+  const fillEconomy = (t: EconomyTuning) => {
+    for (const f of ECONOMY_FIELDS) ecoInput(f.key).value = String(t[f.key]);
+  };
+  const readEconomy = (): EconomyTuning => {
+    const t = { ...ECONOMY };
+    for (const f of ECONOMY_FIELDS) t[f.key] = Number(ecoInput(f.key).value);
+    return t;
+  };
+  const showFinance = () => {
+    const f = deps.getFinance();
+    const net = f.income - f.upkeep;
+    const grant = f.grant ?? 0;
+    ecoNow.textContent = `지금 내 도시 하루(실제 5분): 세입 ${formatMoney(f.income - grant)} · 지원금 ${formatMoney(grant)} · 지출 ${formatMoney(f.upkeep)} → ${formatMoney(net, false, true)}`;
+  };
+  ecoForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const tuning = readEconomy();
+    void run(
+      async () => {
+        const applied = applyEconomyTuning(tuning);
+        fillEconomy(applied);
+        showFinance();
+        if (server) await saveSettings({ economy: applied });
+      },
+      server ? '경제 계수를 저장했습니다. 모든 도시에 적용됩니다.' : '경제 계수를 적용했습니다.',
+    );
+  });
+  dialog.querySelector('#admin-eco-default')!.addEventListener('click', () => {
+    fillEconomy({ ...ECONOMY_DEFAULTS });
+    result.textContent = '기본값을 채웠습니다. "계수 적용"을 눌러야 반영됩니다.';
+  });
   let busy = false;
 
   const run = async (action: () => Promise<void>, success: string): Promise<void> => {
@@ -179,6 +234,8 @@ export function bindAdminPanel(deps: {
     document.dispatchEvent(new Event('close-game-panels'));
     document.dispatchEvent(new Event('close-build-palette'));
     amount.value = String(toWon(deps.getMoney()));
+    fillEconomy(ECONOMY);
+    showFinance();
     result.textContent = deps.loggedIn
       ? ''
       : '둘러보기 모드: 새로고침하면 바뀐 것이 유지되지 않습니다.';
