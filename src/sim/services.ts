@@ -47,6 +47,12 @@ import {
 export const SERVICE_DIST_NONE = 255;
 /** 담당 시설 없음. */
 export const SERVICE_OWNER_NONE = 0xffff;
+/**
+ * 도로 칸마다 기억하는 가까운 시설 수. 2026-12-17 버그 수정: 예전에는 가장 가까운 시설
+ * 하나만 담당이라 소방서 두 채를 붙여 지으면 뒤엣것은 담당 칸이 없어 놀았다(동률은 먼저
+ * 지은 쪽이 다 가져감). 이제 범위 안 시설 최대 SERVICE_SLOTS 곳이 정원에 비례해 나눠 맡는다.
+ */
+export const SERVICE_SLOTS = 3;
 
 /** 필수 서비스 종류 수. kind 0~3. */
 export const SERVICE_KIND_COUNT = FAC_WELFARE_BASE;
@@ -79,9 +85,12 @@ export interface FacilityRecord {
  * 복지 격자는 Uint8Array 하나(4KB)뿐이고, 복지 시설이 없으면 역시 만들지 않는다.
  */
 interface CoverageChunk {
-  /** [kind] -> 도로 칸마다 가장 가까운 그 종류 시설까지의 도로 거리. 255 = 닿지 않음. */
+  /**
+   * [kind] -> 도로 칸마다 가까운 시설 SERVICE_SLOTS 곳까지의 도로 거리(가까운 순).
+   * 칸 i 의 s번째 = [i * SERVICE_SLOTS + s]. 255 = 비어 있음.
+   */
   dist: (Uint8Array | null)[];
-  /** [kind] -> 그 시설의 번호(담당자). 0xffff = 없음. */
+  /** [kind] -> 같은 자리의 시설 번호. 0xffff = 없음. */
   owner: (Uint16Array | null)[];
   /** 복지 점수 x AMENITY_SCORE_SCALE. 격자 밖(개발되지 않은 청크)은 0 이다. */
   amenity: Uint8Array | null;
@@ -212,8 +221,8 @@ export class ServiceField {
     residential: boolean,
   ): void {
     for (const channel of [FAC_INCINERATOR, ...(residential ? [FAC_CREMATORIUM] : [])]) {
-      const owner = this.ownerFor(tx, ty, span, channel);
-      if (owner >= 0) this.pending[owner] += demand;
+      for (const c of this.sharesFor(tx, ty, span, channel))
+        this.pending[c.index] += demand * c.share;
     }
   }
 
@@ -235,12 +244,57 @@ export class ServiceField {
       const dist = c?.dist[kind];
       const own = c?.owner[kind];
       if (!dist || !own) continue;
-      const i = localIndexOf(ry) * CHUNK_SIZE + localIndexOf(rx);
+      const i = (localIndexOf(ry) * CHUNK_SIZE + localIndexOf(rx)) * SERVICE_SLOTS;
       if (dist[i] >= best) continue;
       best = dist[i];
       owner = own[i] === SERVICE_OWNER_NONE ? -1 : own[i];
     }
     return owner;
+  }
+
+  /**
+   * 이 건물을 함께 맡는 시설들(가까운 순, 최대 SERVICE_SLOTS)과 나눠 맡는 몫(합 1).
+   * 몫은 시설 정원에 비례한다. 정전·도로 끊김으로 일을 못 하는 시설은 몫이 0 이다.
+   * 모두 일을 못 하면 가장 가까운 시설이 다 맡는다(품질 0 으로 드러난다).
+   */
+  sharesFor(
+    tx: number,
+    ty: number,
+    span: number,
+    kind: number,
+  ): { index: number; share: number }[] {
+    kind = serviceChannel(kind);
+    const best = new Map<number, number>();
+    for (const [rx, ry] of edgeNeighbors(tx, ty, span)) {
+      const c = this.chunks.get(chunkKey(chunkIndexOf(rx), chunkIndexOf(ry)));
+      const dist = c?.dist[kind];
+      const own = c?.owner[kind];
+      if (!dist || !own) continue;
+      const base = (localIndexOf(ry) * CHUNK_SIZE + localIndexOf(rx)) * SERVICE_SLOTS;
+      for (let s = 0; s < SERVICE_SLOTS; s++) {
+        const o = own[base + s];
+        if (o === SERVICE_OWNER_NONE) break;
+        const d = dist[base + s];
+        if (d < (best.get(o) ?? SERVICE_DIST_NONE)) best.set(o, d);
+      }
+    }
+    if (!best.size) return [];
+    const list = [...best.entries()]
+      .sort((a, b) => a[1] - b[1] || a[0] - b[0])
+      .slice(0, SERVICE_SLOTS)
+      .map(([index]) => ({ index, share: this.workWeight(index) }));
+    const sum = list.reduce((t, c) => t + c.share, 0);
+    if (sum <= 0) return [{ index: list[0].index, share: 1 }];
+    for (const c of list) c.share /= sum;
+    return list.filter((c) => c.share > 0);
+  }
+
+  /** 나눠 맡을 때의 무게: 정원 × 전력 공급. 도로가 끊긴 시설은 0. */
+  private workWeight(index: number): number {
+    const f = this.facilities[index];
+    if (!f || (FACILITY_SPECS[f.kind].needsRoad && !f.hasRoad)) return 0;
+    const cap = this.capacityOfKind(f.kind);
+    return Math.max(cap, 1e-6) * (this.power?.supplyAt(f.tx, f.ty) ?? 1);
   }
 
   distFor(tx: number, ty: number, span: number, kind: number): number {
@@ -250,7 +304,7 @@ export class ServiceField {
       const c = this.chunks.get(chunkKey(chunkIndexOf(rx), chunkIndexOf(ry)));
       const dist = c?.dist[kind];
       if (!dist) continue;
-      const i = localIndexOf(ry) * CHUNK_SIZE + localIndexOf(rx);
+      const i = (localIndexOf(ry) * CHUNK_SIZE + localIndexOf(rx)) * SERVICE_SLOTS;
       if (dist[i] < best) best = dist[i];
     }
     return best;
@@ -264,9 +318,18 @@ export class ServiceField {
    *   커버됨     -> 담당 시설의 품질(정원 안이면 1.0, 넘으면 서서히 떨어진다)
    */
   qualityAt(tx: number, ty: number, span: number, kind: number): number {
-    const owner = this.ownerFor(tx, ty, span, kind);
-    if (owner < 0) return 0;
-    return this.qualityOf(owner);
+    let q = 0;
+    for (const c of this.sharesFor(tx, ty, span, kind)) q += this.qualityOf(c.index) * c.share;
+    return q;
+  }
+
+  /** 맡은 시설 중 하나라도 정원을 넘겼나(정보 카드 표시용). */
+  overloadedAt(tx: number, ty: number, span: number, kind: number): boolean {
+    return this.sharesFor(tx, ty, span, kind).some((c) => {
+      const f = this.facilities[c.index];
+      const cap = f ? this.capacityOfKind(f.kind) : 0;
+      return cap > 0 && this.load[c.index] > cap;
+    });
   }
 
   /**
@@ -339,11 +402,10 @@ export class ServiceField {
    */
   accrueLoad(tx: number, ty: number, span: number, population: number): void {
     for (let kind = 0; kind < SERVICE_KIND_COUNT; kind++) {
-      const owner = this.ownerFor(tx, ty, span, kind);
-      if (owner < 0) continue;
       // 소방서만 건물 수인 이유: 불은 사람이 아니라 건물에서 난다.
       // 빈 공장 지대도 소방서가 필요하다.
-      this.pending[owner] += FACILITY_SPECS[kind].capacityIsBuildings ? 1 : population;
+      const demand = FACILITY_SPECS[kind].capacityIsBuildings ? 1 : population;
+      for (const c of this.sharesFor(tx, ty, span, kind)) this.pending[c.index] += demand * c.share;
     }
   }
 
@@ -456,8 +518,8 @@ export class ServiceField {
           owner.push(null);
           continue;
         }
-        dist.push(new Uint8Array(CHUNK_TILES).fill(SERVICE_DIST_NONE));
-        owner.push(new Uint16Array(CHUNK_TILES).fill(SERVICE_OWNER_NONE));
+        dist.push(new Uint8Array(CHUNK_TILES * SERVICE_SLOTS).fill(SERVICE_DIST_NONE));
+        owner.push(new Uint16Array(CHUNK_TILES * SERVICE_SLOTS).fill(SERVICE_OWNER_NONE));
       }
       this.chunks.set(p.key, {
         dist,
@@ -487,31 +549,31 @@ export class ServiceField {
           widest = Math.max(widest, FACILITY_SPECS[f.kind].range);
       const maxDist = Math.min(widest, SERVICE_FIELD_MAX_DIST, SERVICE_DIST_NONE - 1);
 
-      // 출발점: 시설 footprint 테두리에 맞닿은 도로 칸.
-      // 시설 목록 순서대로 넣으므로 동률에서 항상 같은 쪽이 이긴다.
+      // 출발점: 시설 footprint 테두리에 맞닿은 도로 칸. 큐 항목 = (x, y, 시설).
+      // 시설 목록 순서대로 넣으므로 동률에서도 칸마다 시설 순서가 항상 같다(결정론).
       let queue: number[] = [];
       for (const f of this.facilities) {
         if (serviceChannel(f.kind) !== kind) continue;
         for (const [rx, ry] of edgeNeighbors(f.tx, f.ty, f.span)) {
           if (world.getBuild(rx, ry) !== Build.Road) continue;
-          if (this.write(rx, ry, kind, 0, f.index)) queue.push(rx, ry);
+          if (this.write(rx, ry, kind, 0, f.index)) queue.push(rx, ry, f.index);
         }
       }
       if (queue.length === 0) continue;
 
+      // 시설마다 따로 퍼지되, 한 칸에는 먼저 닿은(= 가까운) 시설 SERVICE_SLOTS 곳까지만 남는다.
       for (let dist = 1; dist <= maxDist && queue.length > 0; dist++) {
         const next: number[] = [];
-        for (let i = 0; i < queue.length; i += 2) {
+        for (let i = 0; i < queue.length; i += 3) {
           const tx = queue[i];
           const ty = queue[i + 1];
-          const owner = this.readOwner(tx, ty, kind);
-          if (owner < 0) continue;
+          const owner = queue[i + 2];
           if (dist > FACILITY_SPECS[this.facilities[owner].kind].range) continue;
           for (const dir of DIRS) {
             const nx = tx + dir[0];
             const ny = ty + dir[1];
             if (!world.roadsConnected(tx, ty, nx, ny)) continue;
-            if (this.write(nx, ny, kind, dist, owner)) next.push(nx, ny);
+            if (this.write(nx, ny, kind, dist, owner)) next.push(nx, ny, owner);
           }
         }
         queue = next;
@@ -519,27 +581,27 @@ export class ServiceField {
     }
   }
 
-  /** 더 가까울 때만 쓴다. 실제로 썼으면 true(= 큐에 넣어야 한다). */
+  /**
+   * 이 칸의 시설 목록에 owner 를 넣는다. 이미 있거나 칸이 꽉 찼으면 false.
+   * BFS 가 거리 순으로 돌므로 먼저 들어온 것이 가까운 시설이다(목록은 가까운 순).
+   */
   private write(tx: number, ty: number, kind: number, dist: number, owner: number): boolean {
     const c = this.chunks.get(chunkKey(chunkIndexOf(tx), chunkIndexOf(ty)));
     const d = c?.dist[kind];
     const o = c?.owner[kind];
     // 개발되지 않은 청크의 도로는 볼 일이 없다.
     if (!d || !o) return false;
-    const i = localIndexOf(ty) * CHUNK_SIZE + localIndexOf(tx);
-    // 동률(<=)이면 쓰지 않는다 — 먼저 큐에 들어간 시설이 이긴다.
-    if (d[i] <= dist) return false;
-    d[i] = dist;
-    o[i] = owner;
-    return true;
-  }
-
-  private readOwner(tx: number, ty: number, kind: number): number {
-    const c = this.chunks.get(chunkKey(chunkIndexOf(tx), chunkIndexOf(ty)));
-    const o = c?.owner[kind];
-    if (!o) return -1;
-    const v = o[localIndexOf(ty) * CHUNK_SIZE + localIndexOf(tx)];
-    return v === SERVICE_OWNER_NONE ? -1 : v;
+    const base = (localIndexOf(ty) * CHUNK_SIZE + localIndexOf(tx)) * SERVICE_SLOTS;
+    for (let s = 0; s < SERVICE_SLOTS; s++) {
+      const cur = o[base + s];
+      if (cur === owner) return false;
+      if (cur === SERVICE_OWNER_NONE) {
+        d[base + s] = dist;
+        o[base + s] = owner;
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -614,6 +676,8 @@ export class ServiceField {
     const c = this.chunks.get(chunkKey(chunkIndexOf(tx), chunkIndexOf(ty)));
     const d = c?.dist[kind];
     if (!d) return false;
-    return d[localIndexOf(ty) * CHUNK_SIZE + localIndexOf(tx)] !== SERVICE_DIST_NONE;
+    return (
+      d[(localIndexOf(ty) * CHUNK_SIZE + localIndexOf(tx)) * SERVICE_SLOTS] !== SERVICE_DIST_NONE
+    );
   }
 }

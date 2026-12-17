@@ -92,11 +92,12 @@ const steadyDemand = () => {
 };
 settleUntilSteady(steadyDemand);
 const near = (a: number, b: number) => Math.abs(a - b) < 1;
-assert.ok(near(services.loadOf(ownerA), 2000), `${services.loadOf(ownerA)}`);
+// 범위가 겹치는 장의 시설은 정원(화장 6,000 · 묘지 5,000)에 비례해 나눠 맡는다(2026-12-17).
 assert.ok(
-  near(services.loadOf(ownerB), 1000),
+  near(services.loadOf(ownerA) + services.loadOf(ownerB), 3000),
   'commercial demand must not consume funeral service',
 );
+assert.ok(near(services.loadOf(ownerA), (3000 * 6000) / 11000), `${services.loadOf(ownerA)}`);
 assert.ok(near(services.loadOf(services.ownerFor(x + 12, y - 1, 1, WASTE)), 3500));
 assert.equal(services.qualityOf(ownerA), 1);
 const upkeep = services.dailyUpkeep();
@@ -107,7 +108,7 @@ services.budget = 1.5;
 assert.equal(services.capacityOfKind(CREMA), 9000);
 assert.equal(services.qualityOf(ownerA), 1);
 services.budget = 1;
-settleUntilSteady(() => services.accrueSanitation(x + 12, y - 1, 1, 10000, true));
+settleUntilSteady(() => services.accrueSanitation(x + 12, y - 1, 1, 20000, true));
 assert.ok(services.qualityOf(ownerA) < 0.5, 'overload reduces quality');
 services.power = { supplyAt: () => 0 };
 assert.equal(services.qualityOf(ownerA), 0, 'no electricity means no service');

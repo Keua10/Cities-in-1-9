@@ -172,18 +172,15 @@ export function buildingServices(
 ): NonNullable<InfoCard['services']> {
   const out: NonNullable<InfoCard['services']> = [];
   for (let kind = 0; kind < SERVICE_KIND_COUNT; kind++) {
-    const owner = sim.services.ownerFor(bx, by, span, kind);
     const label = FACILITY_NAMES[kind].replace(/서$|시설$/, '');
-    if (owner < 0) {
+    if (!sim.services.sharesFor(bx, by, span, kind).length) {
       out.push({ label, value: 0, none: true });
       continue;
     }
-    const ownerKind = sim.services.facilityList()[owner]?.kind ?? kind;
-    const capacity = sim.services.capacityOfKind(ownerKind);
     out.push({
       label,
-      value: sim.services.qualityOf(owner),
-      over: capacity > 0 && sim.services.loadOf(owner) > capacity,
+      value: sim.services.qualityAt(bx, by, span, kind),
+      over: sim.services.overloadedAt(bx, by, span, kind),
     });
   }
   out.push({ label: '쓰레기', value: sim.services.qualityAt(bx, by, span, 14) });

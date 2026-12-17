@@ -30,7 +30,7 @@ export interface MetroState {
   nextLine?: number;
 }
 export const METRO_TUNNEL_COST = 1200;
-export const METRO_STATION_COST = 18000;
+export const METRO_STATION_COST = 9000;
 export const METRO_MAX_TILES = 10000;
 export type MetroEdit = 'tunnel' | 'station' | 'erase';
 const keyOf = (x: number, y: number) => `${x},${y}`;

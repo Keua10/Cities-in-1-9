@@ -957,9 +957,10 @@ export class MacroSim {
           // 품질은 **직전 평가에서 적립된 부하** 로 계산된 값이다(services.ts 5.4).
           let serviceGap = 0;
           for (let kind = 0; kind < SERVICE_KIND_COUNT; kind++) {
-            const owner = this.services.ownerFor(tx, ty, level, kind);
-            if (owner >= 0) coveredByKind[kind]++;
-            const quality = owner < 0 ? 0 : this.services.qualityOf(owner);
+            const shares = this.services.sharesFor(tx, ty, level, kind);
+            if (shares.length) coveredByKind[kind]++;
+            let quality = 0;
+            for (const c of shares) quality += this.services.qualityOf(c.index) * c.share;
             // 용도마다 필요한 서비스가 다르다. 공업지구에 학교는 필요 없다.
             serviceGap += SERVICE_WEIGHT[kind][zone] * (1 - quality);
           }
