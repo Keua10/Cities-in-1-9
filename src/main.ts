@@ -275,6 +275,8 @@ async function boot(): Promise<void> {
   renderer.root.addChild(natureLayer.graphics);
   // 비·눈, 굴뚝·화재 연기, 밤 가로등, 공습 경보(render/fx).
   const cityFx = new CityFx(app, renderer.root, renderer.effects.graphics, world, sim);
+  // 개발 서버에서만: 브라우저 점검 스크립트가 도시 상태를 만질 수 있게.
+  if (import.meta.env.DEV) Object.assign(window, { __dev: { sim, cityFx, world, camera } });
   const weatherStatus = document.createElement('div');
   weatherStatus.className = 'weather-status';
   document.body.append(weatherStatus);
@@ -528,6 +530,8 @@ async function boot(): Promise<void> {
     // 공습 경보: 내 땅이 맞으면(폭격이면 그 위로 폭격기 그림자), 적 공군이 레이더에 잡히면.
     if (e.type === 'struck' && !e.intercepted) cityFx.raid(e.kind === 'bomb' ? e.key : null);
     else if (e.type === 'airRaid') cityFx.raid(null);
+    // 도시 화면에도 폭발·요격을 그린다(부대·점령지는 매 프레임 그린다).
+    cityFx.battleEvent(e);
     if (e.type === 'trained')
       tools.announce('부대 훈련 완료 · 대륙 지도 → 군대에서 출동시킬 수 있습니다');
     else if (e.type === 'occupied') tools.announce(`청크 ${e.key} 점령`);

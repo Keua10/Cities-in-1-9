@@ -1,3 +1,4 @@
+import { AUTO_BUILD_UNLOCK_LEVEL } from '../sim/autoBuild';
 import type { ToolId } from './tools';
 import { baseKind } from '../sim/config/tiers';
 import { METRO_TUNNEL_COST, METRO_STATION_COST } from '../sim/metro';
@@ -117,6 +118,14 @@ function tool(category: BuildCategory, id: ToolId, name: string, cost: number, d
 tool('zones', 'zoneR', '주거 구역', COST_ZONE, '주택이 들어서는 구역 · 도로와 공급망 필요');
 tool('zones', 'zoneC', '상업 구역', COST_ZONE, '상점과 업무시설이 들어서는 구역');
 tool('zones', 'zoneI', '공업 구역', COST_ZONE, '공장과 생산시설이 들어서는 구역');
+tool(
+  'zones',
+  'autoBuild',
+  '자동 건설',
+  0,
+  '내 땅의 빈 청크(최대 3×3)에 도로·지구·전기·상하수도·필수 시설을 한 번에 · 비용은 직접 지을 때와 같음',
+);
+items[items.length - 1].unlock = AUTO_BUILD_UNLOCK_LEVEL;
 tool(
   'transport',
   'road',

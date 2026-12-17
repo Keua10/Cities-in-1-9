@@ -71,10 +71,11 @@ assert.equal(restoredState.money, state.money, 'completion never charges again')
 
 // 스타트 버닝 구간은 10배로 진행한다.
 const boosted = fixture();
-boosted.sim.construction.start(40, 40, 2, 99); // 병원 3분
+// 종합병원: 대형 시설이라 기본 속도 배수가 없다(원래 기간 그대로).
+boosted.sim.construction.start(40, 40, 64, 99);
 const bj = boosted.sim.construction.jobs[0];
 boosted.state.constructionAt = t0;
-boosted.state.startBoostMs = 60_000;
+boosted.state.startBoostMs = 1_000_000;
 assert.equal(boosted.sim.construction.remainingMs(bj), bj.workMs! / 10);
 boosted.sim.construction.update(t0 + 10_000, 10_000);
 assert.equal(bj.doneMs, 100_000);

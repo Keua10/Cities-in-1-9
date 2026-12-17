@@ -1,4 +1,5 @@
 import { sharedNow } from './sharedClock';
+import { warUnrest } from './military/stability';
 import { worldDaytimeAt, type DaytimeSnapshot } from './time';
 import { FoodSystem } from './food';
 import { mineSiteProblem, ResourceSystem } from './resources';
@@ -382,6 +383,11 @@ export class MacroSim {
         return true;
     }
     return false;
+  }
+
+  /** 이 청크가 전선이거나 최근 전쟁터면 그 이유(자동 건설은 안정된 땅에서만). */
+  warUnrest(cx: number, cy: number, now = Date.now()): string {
+    return warUnrest(this.macro, this.army.war, cx, cy, now);
   }
 
   /** 전후 복구: 종전 뒤 6시간 공사 속도 ×2(패전국 ×3). */
@@ -1350,6 +1356,7 @@ export class MacroSim {
     // 군사: 부대·탐사 기록·폭격 기록·전쟁 피로/복구 상태를 비운다. 정산 기록(warsSettled·
     // alliancesSettled)과 배신·기습 기록은 남긴다(같은 배상을 두 번 받거나 벌칙을 피하지 않게).
     delete this.macro.scouted;
+    delete this.macro.warScars;
     delete this.macro.warSince;
     delete this.macro.warEndedAt;
     delete this.macro.warOutcome;

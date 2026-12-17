@@ -77,6 +77,8 @@ export interface MacroState {
   warOutcome?: 'win' | 'lose' | 'draw';
   /** 부대가 가 본 청크(대륙 지도에서 선명하게 보인다). */
   scouted?: string[];
+  /** 전쟁터 기록: 청크 키 → 마지막 교전·점령·폭격 시각(실제 ms). 자동 건설 안정도(sim/military/stability.ts). */
+  warScars?: Record<string, number>;
   /** 내가 진영 대표로 항복을 신청한 전쟁 id(정산 확인용). */
   surrenderSent?: string;
   /** 영해·영공 통과 규율(피드백 1차). */

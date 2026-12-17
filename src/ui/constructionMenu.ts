@@ -63,9 +63,11 @@ export function bindConstructionMenu(tools: Tools, onChange?: () => void): void 
         ? '지하철 보기 · 역을 눌러 연결 확인'
         : tools.tool === 'bulldoze'
           ? '철거 · 두 점으로 범위를 정한 뒤 ✓'
-          : selected
-            ? `${selected.name} · ${formatMoney(selected.cost, true)}`
-            : (TOOL_LABELS[tools.tool] ?? '');
+          : tools.tool === 'autoBuild'
+            ? '자동 건설 · 청크를 눌러 범위를 정한 뒤 ✓'
+            : selected
+              ? `${selected.name} · ${formatMoney(selected.cost, true)}`
+              : (TOOL_LABELS[tools.tool] ?? '');
     onChange?.();
   };
   const cancel = () => {
@@ -130,7 +132,7 @@ export function bindConstructionMenu(tools: Tools, onChange?: () => void): void 
     b.dataset.item = item.id;
     b.setAttribute('aria-label', item.name);
     b.title = item.detail;
-    b.innerHTML = `<span class="build-art">${gameIcon(item.icon)}</span><b>${item.name}</b><span class="build-price" title="${formatMoney(item.cost)}">${formatMoney(item.cost, true)}</span><small>${item.detail}</small><span class="build-lock"></span>`;
+    b.innerHTML = `<span class="build-art">${gameIcon(item.icon)}</span><b>${item.name}</b><span class="build-price" title="${formatMoney(item.cost)}">${item.tool === 'autoBuild' ? '범위별 견적' : formatMoney(item.cost, true)}</span><small>${item.detail}</small><span class="build-lock"></span>`;
     if (item.kind !== undefined) {
       const canvas = document.createElement('canvas');
       // Native canvas dimensions come from the actual atlas span, not the displayed card size.

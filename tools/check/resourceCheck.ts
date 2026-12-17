@@ -244,7 +244,8 @@ for (const kind of [
     `건설 메뉴에 ${spec.name}`,
   );
 }
-assert.equal(constructionSeconds(FAC_IRON_MINE_1), 180);
+// 1단계 광산은 기본 공사 속도(×10)를 받는다(2026-12-15). 2·3단계는 원래대로.
+assert.equal(constructionSeconds(FAC_IRON_MINE_1), 18);
 assert.equal(constructionSeconds(FAC_IRON_MINE_2), 900);
 assert.equal(constructionSeconds(FAC_IRON_MINE_3), 2400);
 assert.deepEqual(

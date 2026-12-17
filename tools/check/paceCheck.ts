@@ -11,6 +11,7 @@ import {
   OFFLINE_MAX_REAL_MS,
   OFFLINE_SPEED,
   PEACE_SPEED,
+  START_BOOST_BUILD,
   START_BOOST_INCOME,
   START_BOOST_MS,
   TICKS_PER_DAY,
@@ -27,7 +28,10 @@ assert.equal(
   FACILITY_SPECS.length,
   '시설마다 공사 기간이 있어야 합니다',
 );
-const sec = (name: string) => constructionSeconds(FACILITY_SPECS.findIndex((s) => s.name === name));
+const idx = (name: string) => FACILITY_SPECS.findIndex((s) => s.name === name);
+// 표(원래 기간) 기준 등급 검사. 실제 기간은 constructionSpeedup 으로 나눈 값이다(아래 1b).
+const sec = (name: string) => CONSTRUCTION_SECONDS[idx(name)];
+const real = (name: string) => constructionSeconds(idx(name));
 for (const n of [
   '소방서',
   '경찰서',
@@ -59,11 +63,25 @@ FACILITY_SPECS.forEach((s, k) => {
   // 자원 시설(36~)은 설계안 Ⅳ의 공사 시간(3분·15분·40분)을 따른다 — resources 점검이 본다.
   if (k >= 36) return;
   const g = GRADE[s.unlockLevel - 1];
-  byLevel.set(g, [...(byLevel.get(g) ?? []), constructionSeconds(k)]);
+  byLevel.set(g, [...(byLevel.get(g) ?? []), CONSTRUCTION_SECONDS[k]]);
 });
 assert.ok(Math.max(...byLevel.get(4)!) > Math.max(...byLevel.get(3)!));
 assert.ok(Math.min(...byLevel.get(5)!) > Math.max(...byLevel.get(4)!));
 console.log('  OK   공사 등급: 기초 ≤40초 · 일반 1~3분 · 고급 10~20분 · L4 40분 · L5 2시간');
+
+// 1b. 기본 공사 속도(2026-12-15): 스타트 버닝 속도가 기본, 대형·군사는 원래대로, 소형 공항·항구는 조금 짧게.
+assert.equal(real('병원'), sec('병원') / START_BOOST_BUILD);
+assert.equal(real('가스 발전소'), sec('가스 발전소') / START_BOOST_BUILD);
+assert.equal(real('대형 공항'), sec('대형 공항'));
+assert.equal(real('중형 복합항'), sec('중형 복합항'));
+assert.equal(real('종합병원'), sec('종합병원'));
+assert.equal(real('병영'), sec('병영'));
+assert.equal(real('군사 공항(기본)'), 40 * 60);
+assert.equal(real('미사일 기지'), sec('미사일 기지'));
+assert.ok(
+  real('소형 공항') < sec('소형 공항') && real('소형 공항') > sec('소형 공항') / START_BOOST_BUILD,
+);
+console.log('  OK   기본 공사 속도: 일반 ×10 · 대형·군사 원래대로 · 소형 공항·항구 조금 짧게');
 
 // 2. 스타트 버닝: 한 번만, 플레이 시간으로 줄고, 수입만 10배.
 const makeSim = () => {

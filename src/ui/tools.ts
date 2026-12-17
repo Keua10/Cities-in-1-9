@@ -35,6 +35,14 @@ import { DIFFICULTY_NAMES, isMineKind, MINE_SPECS, RESOURCE_NAMES } from '../sim
 import { footprintFertility } from '../sim/food';
 import type { World } from '../world/world';
 import {
+  applyAutoBuild,
+  AUTO_BUILD_MAX_SIDE,
+  chunkRectOf,
+  planAutoBuild,
+  type AutoBuildPlan,
+} from '../sim/autoBuild';
+import { CHUNK_SIZE } from '../core/constants';
+import {
   areaTiles,
   guideTiles,
   lineTiles,
@@ -70,7 +78,8 @@ export type ToolId =
   | 'wire'
   | 'wireErase'
   | 'terrainRaise'
-  | 'terrainLower';
+  | 'terrainLower'
+  | 'autoBuild';
 
 const TOOL_VALUE: Partial<Record<ToolId, number>> = {
   road: Build.Road,
@@ -104,6 +113,7 @@ export const TOOL_LABELS: Record<ToolId, string> = {
   wireErase: '전선 철거',
   terrainRaise: '지형 높이기',
   terrainLower: '지형 낮추기',
+  autoBuild: '자동 건설',
 };
 
 /** 확정 뒤 안내 문구의 동사. 철거 도구가 "N칸 건설 완료" 라고 말하면 안 된다. */
@@ -265,6 +275,8 @@ export class Tools {
     }
     if (this.shape === 'line')
       return '시작점을 누르세요 · 두 점을 이어 일직선으로 놓습니다 · 꾹 누른 채 끌어도 됩니다';
+    if (this.tool === 'autoBuild')
+      return '자동 건설할 청크를 누르세요 · 다른 청크를 한 번 더 누르면 최대 3×3청크까지 넓어집니다';
     if (this.shape === 'area')
       return '한쪽 모서리를 누르세요 · 두 점이 사각형 범위가 됩니다 · 꾹 누른 채 끌어도 됩니다';
     if (this.shape === 'single')
@@ -308,7 +320,8 @@ export class Tools {
   hoverTile(tile: Point | null): void {
     if (tile?.tx === this.hover?.tx && tile?.ty === this.hover?.ty) return;
     this.hover = tile;
-    this.invalidatePlan();
+    // 자동 건설은 서명(청크 범위)이 같으면 지난 계획을 그대로 쓴다.
+    if (this.tool !== 'autoBuild') this.invalidatePlan();
   }
 
   /**
@@ -436,6 +449,11 @@ export class Tools {
   private selectionKey(): string {
     if (!this.pos1) return '';
     const end = this.pos2 ?? this.hover ?? this.pos1;
+    if (this.tool === 'autoBuild') {
+      // 청크 단위로만 바뀐다. 칸마다 다시 계획하면 마우스를 움직일 때마다 버벅인다.
+      const r = chunkRectOf(this.pos1, end);
+      return `autoBuild|${r.cx0},${r.cy0},${r.cx1},${r.cy1}|${this.pos2 ? 1 : 0}`;
+    }
     return `${this.tool}|${this.pos1.tx},${this.pos1.ty}|${end.tx},${end.ty}|${this.pos2 ? 1 : 0}|${this.multi.length}`;
   }
 
@@ -451,6 +469,7 @@ export class Tools {
     this.cacheKey = key;
     this.previewCache = null;
     const end = this.pos2 ?? this.hover ?? this.pos1;
+    if (this.tool === 'autoBuild') return (this.planCache = this.autoPlanFor(this.pos1, end));
     const raw =
       shape === 'single'
         ? { tiles: this.multi.length > 1 ? this.multi : [this.pos1], truncated: false }
@@ -572,6 +591,77 @@ export class Tools {
    *   - 상·하수도관 혼합: 같은 칸에 겹칠 때만 확정 후 알렸고, 4방향으로
    *     맞닿기만 해도 오염된다는 사실은 끝내 알려주지 않았다(water.ts 규칙).
    */
+  /* ---------------- 자동 건설 ---------------- */
+
+  private autoPlan: AutoBuildPlan | null = null;
+
+  /**
+   * 자동 건설 계획. 미리보기는 청크 테두리(지을 곳 초록·못 짓는 곳 빨강)와 새 도로만 칠한다.
+   * 칸 수 대신 청크 수를 세고, 비용은 계획 전체(도로·지구·관·전선·시설)다.
+   */
+  private autoPlanFor(a: Point, b: Point): PlacementPlan {
+    const rect = chunkRectOf(a, b);
+    const auto = planAutoBuild(this.world, this.sim, rect);
+    this.autoPlan = auto;
+    const tiles: PlanTile[] = [];
+    for (const c of auto.chunks) {
+      const state = c.problem ? 'blocked' : 'build';
+      const x0 = c.cx * CHUNK_SIZE,
+        y0 = c.cy * CHUNK_SIZE;
+      for (let i = 0; i < CHUNK_SIZE; i++) {
+        tiles.push({ tx: x0 + i, ty: y0, state });
+        tiles.push({ tx: x0 + i, ty: y0 + CHUNK_SIZE - 1, state });
+        if (i > 0 && i < CHUNK_SIZE - 1) {
+          tiles.push({ tx: x0, ty: y0 + i, state });
+          tiles.push({ tx: x0 + CHUNK_SIZE - 1, ty: y0 + i, state });
+        }
+      }
+    }
+    if (auto.ok) for (const [tx, ty] of auto.roads) tiles.push({ tx, ty, state: 'build' });
+    const ok = auto.chunks.filter((c) => !c.problem).length;
+    const bad = auto.chunks.length - ok;
+    return {
+      shape: 'area',
+      tiles,
+      buildCount: auto.ok ? ok : 0,
+      skipCount: 0,
+      blockedCount: bad,
+      links: 0,
+      cost: auto.ok ? auto.cost : 0,
+      reason: auto.ok ? '' : auto.reason,
+      truncated: false,
+      warning:
+        auto.ok && bad > 0
+          ? `${bad}청크는 제외(${auto.chunks.find((c) => c.problem)!.problem})`
+          : '',
+    };
+  }
+
+  private confirmAutoBuild(): void {
+    const plan = this.plan();
+    const auto = this.autoPlan;
+    if (!plan || !auto || !auto.ok) {
+      this.note(plan?.reason || auto?.reason || '지을 수 없습니다');
+      this.clearSelection();
+      return;
+    }
+    const result = applyAutoBuild(this.world, this.sim, auto);
+    this.invalidatePlan();
+    this.autoPlan = null;
+    if (result.bounds) {
+      const { x0, y0, x1, y1 } = result.bounds;
+      for (let y = y0 - 1; y <= y1 + 1; y++)
+        for (let x = x0 - 1; x <= x1 + 1; x++) this.renderer.invalidateTile(x, y);
+      this.renderer.forceRedraw();
+    }
+    this.note(result.message, result.ok ? 'none' : 'deny');
+    if (result.ok) {
+      audio.play('build');
+      this.onPlaced?.(this.tool, 0);
+    }
+    this.clearSelection();
+  }
+
   private planWarning(tiles: readonly PlanTile[]): string {
     if (this.tool === 'facility' && this.pos1) {
       const r = canPlaceFacility(
@@ -655,6 +745,30 @@ export class Tools {
   summary(): PlacementSummary {
     const plan = this.plan();
     if (!plan || !this.pos1) return { active: false, title: '', detail: '', canConfirm: false };
+    if (this.tool === 'autoBuild') {
+      const auto = this.autoPlan;
+      if (!auto || !auto.ok)
+        return {
+          active: true,
+          title: '자동 건설',
+          detail: plan.reason || '지을 수 없습니다',
+          canConfirm: false,
+        };
+      const facilities = auto.facilities.length;
+      let detail =
+        auto.cost > this.sim.money
+          ? `${formatMoney(auto.cost, true)} · 자금 부족`
+          : `${formatMoney(auto.cost, true)} (시설 ${formatMoney(auto.facilityCost, true)})`;
+      if (plan.warning) detail += ` · ⚠ ${plan.warning}`;
+      if (!this.pos2)
+        detail += ` · 반대쪽 청크를 눌러 넓힐 수 있습니다(최대 ${AUTO_BUILD_MAX_SIDE}×${AUTO_BUILD_MAX_SIDE}청크)`;
+      return {
+        active: true,
+        title: `자동 건설 ${plan.buildCount}청크 · 도로 ${auto.roads.length} · 지구 ${auto.zones.length} · 시설 ${facilities}곳`,
+        detail,
+        canConfirm: auto.cost <= this.sim.money,
+      };
+    }
     const facilityLike = this.tool === 'facility' || this.tool === 'metroStation';
     const label =
       this.tool === 'facility' ? FACILITY_SPECS[this.facilityKind].name : TOOL_LABELS[this.tool];
@@ -703,6 +817,10 @@ export class Tools {
 
   confirmPlacement(): void {
     this.invalidatePlan();
+    if (this.tool === 'autoBuild') {
+      this.confirmAutoBuild();
+      return;
+    }
     if (this.shape === 'single' && this.multiCount) {
       const plan = this.plan();
       const spots = plan ? plan.tiles.filter((t) => t.state === 'build') : [];

@@ -141,5 +141,27 @@ export const CONSTRUCTION_SECONDS: readonly number[] = [
   20, // 75 정화조
 ];
 
+/**
+ * 기본 공사 속도 배수 (2026-12-15 사용자 결정).
+ *
+ * 스타트 버닝의 공사 속도(×START_BOOST_BUILD)를 **기본값** 으로 삼는다. 위 표는 "원래 기간"
+ * 으로 두고, 실제 기간은 이 배수로 나눈 값이다. 예외:
+ *  - 다음 단계(대형) 건물: 중형·대형 공항/항구(22~25), 2단계 시설(62~74), 광산 2·3단계(39~44) → 원래대로
+ *  - 소형 공항·항구(18·19·21) → 원래보다 조금 짧게(×1.5)
+ *  - 군사 시설(48~59, 61 탄약 공장) → 원래대로
+ * 스타트 버닝 중에는 여기에 버닝 배수가 한 번 더 곱해진다.
+ */
+export function constructionSpeedup(kind: number): number {
+  if (kind >= 48 && kind <= 59) return 1;
+  if (kind === 61) return 1;
+  if (kind >= 62 && kind <= 74) return 1;
+  if (kind >= 22 && kind <= 25) return 1;
+  if (kind >= 39 && kind <= 44) return 1;
+  if (kind === 18 || kind === 19 || kind === 21) return SMALL_HUB_SPEEDUP;
+  return START_BOOST_BUILD;
+}
+/** 소형 공항·항구는 스타트 버닝만큼은 아니고 원래보다 조금 짧게. */
+export const SMALL_HUB_SPEEDUP = 1.5;
+
 /** 표에 없는 시설(새로 추가했는데 표를 안 고친 경우)은 일반 등급으로 본다. */
 export const CONSTRUCTION_FALLBACK_SECONDS = 2 * MIN;

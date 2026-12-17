@@ -1,4 +1,5 @@
 import { chunkIndexOf, chunkKey, parseChunkKey } from '../../core/iso';
+import { recordScars } from './stability';
 import type { MacroState } from '../../net/types';
 import {
   AA_BOMB_REDUCE_EACH,
@@ -475,6 +476,7 @@ export class ArmySystem {
       else if (e.type === 'engaged') this.effects.push({ kind: 'clash', key: e.key, at });
     }
     if (this.effects.length > 40) this.effects.splice(0, this.effects.length - 40);
+    recordScars(this.macro, events);
     for (const e of events) this.onEvent?.(e);
     this.war?.onEvents?.(events);
     this.bump();
@@ -646,6 +648,27 @@ export class ArmySystem {
   }
 
   /** 시야: 부대 둘레 2청크 + 레이더 둘레 6청크(대륙 지도에서 적 부대 보이기). */
+  /**
+   * 적 부대가 보이는가: 내 부대 시야(날씨·밤에 따라), 내 땅 둘레, 레이더·통신탑·정찰탑.
+   * 대륙 지도와 도시 화면이 같은 규칙을 쓴다.
+   */
+  enemyVisible(): (e: Unit) => boolean {
+    const radar = this.visionSources();
+    const vis = visionAt(Date.now(), VISION_CHUNKS);
+    const owned = this.mySide().owned;
+    return (e) => {
+      for (const u of this.army.units)
+        if (u.state !== 'training' && Math.max(Math.abs(u.cx - e.cx), Math.abs(u.cy - e.cy)) <= vis)
+          return true;
+      for (let dy = -vis; dy <= vis; dy++)
+        for (let dx = -vis; dx <= vis; dx++)
+          if (owned.has(`${e.cx + dx},${e.cy + dy}`)) return true;
+      for (const r of radar)
+        if (Math.max(Math.abs(r.cx - e.cx), Math.abs(r.cy - e.cy)) <= r.r) return true;
+      return false;
+    };
+  }
+
   visionSources(): Array<{ cx: number; cy: number; r: number }> {
     const out: Array<{ cx: number; cy: number; r: number }> = [];
     for (const r of this.producers(FAC_RADAR))
