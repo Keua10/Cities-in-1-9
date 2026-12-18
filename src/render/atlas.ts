@@ -25,6 +25,9 @@ export const WallCell = {
   SoilRight: TERRAIN_COUNT + 1,
   RockLeft: TERRAIN_COUNT + 2,
   RockRight: TERRAIN_COUNT + 3,
+  /** 다리 옆면(상판 테두리 + 교각). 코드가 그린다. */
+  BridgeLeft: TERRAIN_COUNT + 4,
+  BridgeRight: TERRAIN_COUNT + 5,
 } as const;
 
 /**
@@ -149,6 +152,7 @@ export async function loadTileAtlas(): Promise<TileAtlas> {
   ctx.drawImage(source, 0, 0);
   normalizeTerrainTops(ctx);
   shadeWallCells(ctx);
+  drawBridgeWallCells(ctx);
   drawIsometricTerrainDetails(ctx);
   drawTerrainGrid(ctx);
   drawShadeCells(ctx);
@@ -788,6 +792,51 @@ function drawWall(
   ctx.fillStyle = shade;
   ctx.fillRect(ox, oy, w, WALL_ART);
   ctx.restore();
+}
+
+/**
+ * 다리 옆면. 위쪽은 콘크리트 상판 테두리와 난간, 아래는 일정한 간격의 교각이다.
+ * 교각 사이는 다리 그늘이 진 물 색으로 칠해 다리 밑이 비어 보이게 한다.
+ */
+function drawBridgeWallCells(ctx: CanvasRenderingContext2D): void {
+  const w = WALL_ART;
+  const h = WALL_ART / 2;
+  for (const [index, side] of [
+    [WallCell.BridgeLeft, 'left'],
+    [WallCell.BridgeRight, 'right'],
+  ] as const) {
+    const { ox, oy } = cellOrigin(index);
+    ctx.save();
+    ctx.clearRect(ox, oy, w, WALL_ART);
+    const topAt = (x: number) => (side === 'left' ? x / 2 : h - x / 2);
+    ctx.beginPath();
+    ctx.moveTo(ox, oy + topAt(0));
+    ctx.lineTo(ox + w, oy + topAt(w));
+    ctx.lineTo(ox + w, oy + topAt(w) + h);
+    ctx.lineTo(ox, oy + topAt(0) + h);
+    ctx.closePath();
+    ctx.clip();
+    const dark = side === 'left';
+    // 다리 밑 그늘(물)
+    ctx.fillStyle = dark ? '#16384a' : '#1d4a60';
+    ctx.fillRect(ox, oy, w, WALL_ART);
+    // 교각: 8px 간격, 3px 폭, 위에서 아래까지
+    ctx.fillStyle = dark ? '#77756f' : '#9a978f';
+    for (let x = 2; x < w; x += 10) ctx.fillRect(ox + x, oy, 3, WALL_ART);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let x = 2; x < w; x += 10) ctx.fillRect(ox + x + 2, oy, 1, WALL_ART);
+    // 상판 테두리(두께 5px)와 위쪽 밝은 선(난간)
+    for (let x = 0; x < w; x++) {
+      const y = oy + topAt(x);
+      ctx.fillStyle = dark ? '#8f8c85' : '#b7b4ac';
+      ctx.fillRect(ox + x, y, 1, 5);
+      ctx.fillStyle = dark ? '#c9c6be' : '#e2dfd7';
+      ctx.fillRect(ox + x, y, 1, 1);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(ox + x, y + 5, 1, 1);
+    }
+    ctx.restore();
+  }
 }
 
 function diamondPath(ctx: CanvasRenderingContext2D, ox: number, oy: number): void {

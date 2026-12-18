@@ -2,6 +2,7 @@ import { CHUNK_SIZE, OVERRIDE_NONE } from '../core/constants';
 import { chunkIndexOf } from '../core/iso';
 import { civicCell, ROAD_CELL_BASE, zoneCell } from '../render/atlas';
 import { isWater } from './terrain';
+import { COST_ROAD } from '../sim/config/macro';
 import type { Chunk, World } from './world';
 
 /**
@@ -102,11 +103,60 @@ function exploredOk(world: World, tx: number, ty: number): boolean {
   return world.isExplored(chunkIndexOf(tx), chunkIndexOf(ty));
 }
 
+/* ---------------- 다리 ---------------- */
+
+/** 다리 상판이 수면보다 높은 단수. */
+export const BRIDGE_CLEARANCE = 1;
+/** 다리 한 칸 값 = 도로 칸값 × 이 배수. */
+export const BRIDGE_COST_MUL = 8;
+/** 한 번에 건널 수 있는 물 폭(칸). 이보다 넓은 바다는 다리로 못 건넌다. */
+export const BRIDGE_MAX_SPAN = 16;
+
+/** 이 칸에 도로를 놓는 값. 물 위면 다리 값. */
+export function roadCostAt(world: World, tx: number, ty: number): number {
+  return isWater(world.getTile(tx, ty)) ? COST_ROAD * BRIDGE_COST_MUL : COST_ROAD;
+}
+
+/** 이미 놓인 다리 칸인가(물 위 도로). */
+export function isBridge(world: World, tx: number, ty: number): boolean {
+  return world.getBuild(tx, ty) === Build.Road && isWater(world.getTile(tx, ty));
+}
+
+/**
+ * 도로가 놓였을 때의 높이. 아직 다리가 없는 물 칸은 상판 높이(수면 + BRIDGE_CLEARANCE)로 본다.
+ * 그래야 미리보기와 실제 배치가 같은 판정을 받는다.
+ */
+export function roadHeightAt(world: World, tx: number, ty: number): number {
+  const h = world.sampleHeight(tx, ty);
+  return isWater(world.getTile(tx, ty)) && world.getBuild(tx, ty) !== Build.Road
+    ? h + BRIDGE_CLEARANCE
+    : h;
+}
+
+/** (tx, ty) 를 지나는 축(0 = 동서, 1 = 남북) 방향으로 이어진 물 칸 수. */
+function waterSpan(world: World, tx: number, ty: number, axis: number): number {
+  const [dx, dy] = axis === 0 ? [1, 0] : [0, 1];
+  let n = 1;
+  for (const sgn of [1, -1]) {
+    for (let k = 1; k <= BRIDGE_MAX_SPAN; k++) {
+      if (!isWater(world.getTile(tx + dx * sgn * k, ty + dy * sgn * k))) break;
+      n++;
+    }
+  }
+  return n;
+}
+
 export function canPlaceRoad(world: World, tx: number, ty: number): PlaceResult {
   if (!exploredOk(world, tx, ty)) return { ok: false, reason: '아직 개척하지 않은 땅입니다' };
-  if (isWater(world.getTile(tx, ty)))
-    return { ok: false, reason: '물 위에는 도로를 놓을 수 없습니다' };
   if (world.getBuild(tx, ty) === Build.Road) return SILENT;
+  if (isWater(world.getTile(tx, ty))) {
+    // 물 위 = 다리. 두 축 중 하나라도 건널 만한 폭이어야 한다.
+    if (
+      waterSpan(world, tx, ty, 0) > BRIDGE_MAX_SPAN &&
+      waterSpan(world, tx, ty, 1) > BRIDGE_MAX_SPAN
+    )
+      return { ok: false, reason: `다리는 물 폭 ${BRIDGE_MAX_SPAN}칸까지만 놓을 수 있습니다` };
+  }
   return OK;
 }
 
@@ -161,13 +211,30 @@ export function canConnectRoads(
   if (Math.abs(ax - bx) + Math.abs(ay - by) !== 1 || !probe.road(ax, ay)) return SILENT;
   if (!exploredOk(world, ax, ay) || !exploredOk(world, bx, by))
     return { ok: false, reason: '아직 개척하지 않은 땅입니다' };
-  if (Math.abs(world.sampleHeight(ax, ay) - world.sampleHeight(bx, by)) > 1)
+  const hOf = (x: number, y: number) => roadHeightAt(world, x, y);
+  if (Math.abs(hOf(ax, ay) - hOf(bx, by)) > 1)
     return { ok: false, reason: '고도 차가 너무 커서 연결할 수 없습니다' };
+  // 다리는 곧게만: 물 위 칸은 한 축으로만 이어지고, 그 축 방향 물 폭이 한도 안이어야 한다.
+  const axisOf = ax === bx ? 1 : 0;
+  for (const [x, y] of [
+    [ax, ay],
+    [bx, by],
+  ]) {
+    if (!isWater(world.getTile(x, y))) continue;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DIRS[d][0],
+        ny = y + DIRS[d][1];
+      if ((d & 1) !== axisOf && probe.linked(x, y, nx, ny))
+        return { ok: false, reason: '다리 위에서는 꺾거나 갈라질 수 없습니다' };
+    }
+    if (waterSpan(world, x, y, axisOf) > BRIDGE_MAX_SPAN)
+      return { ok: false, reason: `다리는 물 폭 ${BRIDGE_MAX_SPAN}칸까지만 놓을 수 있습니다` };
+  }
   for (const [x, y, nx, ny] of [
     [ax, ay, bx, by],
     [bx, by, ax, ay],
   ]) {
-    const h = world.sampleHeight(x, y);
+    const h = hOf(x, y);
     let slopes = 0;
     let links = 0;
     let ups = 0;
@@ -176,7 +243,7 @@ export function canConnectRoads(
         dy = y + DIRS[d][1];
       if (!((dx === nx && dy === ny) || probe.linked(x, y, dx, dy))) continue;
       links |= 1 << d;
-      const dh = world.sampleHeight(dx, dy) - h;
+      const dh = hOf(dx, dy) - h;
       if (dh === 0) continue;
       slopes |= 1 << d;
       if (dh > 0) ups++;

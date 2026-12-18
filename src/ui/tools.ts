@@ -12,7 +12,6 @@ import type { UtilityMode } from '../render/utilityLayer';
 import { MAX_HEIGHT } from '../core/constants';
 import { chunkIndexOf } from '../core/iso';
 import {
-  COST_ROAD,
   COST_ZONE,
   START_BOOST_BUILD,
   TERRAIN_COST,
@@ -23,6 +22,7 @@ import {
   canConnectRoads,
   canPlaceAirfieldSurface,
   canPlaceRoad,
+  roadCostAt,
   canPlaceZone,
   DIRS,
   type PlaceResult,
@@ -953,12 +953,13 @@ export class Tools {
       case 'road': {
         const cur = this.world.getBuild(tx, ty);
         if (cur === Build.Road) return SKIP;
-        if (isWater(this.world.getTile(tx, ty)))
-          return blocked('물 위에는 도로를 놓을 수 없습니다');
         // 원래 있던 것은 없애지 않는다. 지구·시설 위로 도로를 덧그리면 예전에는
         // 그 자리가 조용히 헐렸다 — 학생이 제 도시를 지우는 사고의 원인이었다.
         if (cur !== Build.None) return blocked('먼저 철거해야 합니다');
-        return buildable(COST_ROAD);
+        // 물 위는 다리로 놓인다(폭 한도·곧게만은 canPlaceRoad / canConnectRoads 가 본다).
+        const r = canPlaceRoad(this.world, tx, ty);
+        if (!r.ok) return blocked(r.reason || '여기에는 놓을 수 없습니다');
+        return buildable(roadCostAt(this.world, tx, ty));
       }
       case 'runway':
       case 'taxiway': {
@@ -1149,7 +1150,7 @@ export class Tools {
 
     const cost =
       value === Build.Road
-        ? COST_ROAD
+        ? roadCostAt(this.world, tx, ty)
         : value === Build.Runway
           ? RUNWAY_COST
           : value === Build.Taxiway

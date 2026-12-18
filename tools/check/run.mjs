@@ -33,6 +33,7 @@ const checks = {
   placement: 'tools/check/placementCheck.ts',
   service: 'tools/check/serviceCheck.ts',
   serviceShare: 'tools/check/serviceShareCheck.ts',
+  bridge: 'tools/check/bridgeCheck.ts',
   traffic: 'tools/check/trafficCheck.ts',
   lane: 'tools/check/laneCheck.ts',
   sim: 'tools/simcheck.ts',

@@ -16,6 +16,7 @@ import {
 import { SERVICE_KIND_COUNT } from '../sim/services';
 import { AMENITY_NEED_BY_TIER, FACILITY_NAMES } from '../sim/simConstants';
 import { FOOD_SPECS } from '../sim/config/food';
+import { isNetworkWide } from '../sim/config/sanitation';
 import {
   CONSUMER_SPECS,
   DIFFICULTY_NAMES,
@@ -128,7 +129,9 @@ export function facilityCard(sim: MacroSim, tx: number, ty: number, kind: number
       const load = sim.services.loadOf(record.index);
       const capacity = sim.services.capacityOfKind(kind);
       card.meters = [{ label: '품질', value: sim.services.qualityOf(record.index) }];
-      card.facts!.unshift(`담당 인구 ${n(load)} / ${n(capacity)} · 도로 ${spec.range}칸`);
+      card.facts!.unshift(
+        `담당 인구 ${n(load)} / ${n(capacity)} · ${isNetworkWide(kind) ? '도로로 이어진 곳 전체' : `도로 ${spec.range}칸`}`,
+      );
       if (load > capacity) card.problems!.push('과부하');
     } else if (isHarborFacility(kind)) {
       const harbor = HARBOR_SPECS[kind];
@@ -154,7 +157,7 @@ export function facilityCard(sim: MacroSim, tx: number, ty: number, kind: number
   const capacity = sim.services.capacityOfKind(kind);
   card.meters = [{ label: '품질', value: sim.services.qualityOf(record.index) }];
   card.facts!.push(
-    `담당 ${spec.capacityIsBuildings ? '건물' : '인구'} ${n(load)} / ${n(capacity)} · 도로 ${spec.range}칸`,
+    `담당 ${spec.capacityIsBuildings ? '건물' : '인구'} ${n(load)} / ${n(capacity)} · ${isNetworkWide(kind) ? '도로로 이어진 곳 전체' : `도로 ${spec.range}칸`}`,
   );
   if (load > capacity) card.problems!.push('과부하');
   if (noRoad) stop('도로 미연결');

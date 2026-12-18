@@ -3,7 +3,8 @@ import { CHUNK_SIZE, CHUNK_TILES, HEIGHT_UNIT, TILE_HH, TILE_HW } from '../core/
 import { tileToWorldX, tileToWorldY } from '../core/iso';
 import type { TopResolver } from '../world/build';
 import type { EdgeWall, SlopeSampler, TileSurface } from '../world/slope';
-import { wallMaterial } from '../world/terrain';
+import { isWater, wallMaterial } from '../world/terrain';
+import { Build } from '../world/build';
 import type { Chunk } from '../world/world';
 import { EdgeBit, edgeCell, shadeCellFor, WallCell, type TileAtlas } from './atlas';
 
@@ -202,16 +203,22 @@ export class ChunkMesh {
           // 절벽 옆면은 항상 지형으로 판정한다.
           // 도로를 깐다고 절벽이 아스팔트가 되면 안 된다.
           const rock = wallMaterial(tile) === 'rock';
+          // 물 위 도로 = 다리: 옆면을 교각으로 그린다.
+          const bridge = isWater(tile) && chunk.parcel.build?.[i] === Build.Road;
           const right = this.rightWalls[i];
           for (let k = 0; k < walls; k++) {
             const isRight = k < right;
-            const cell = rock
+            const cell = bridge
               ? isRight
-                ? WallCell.RockRight
-                : WallCell.RockLeft
-              : isRight
-                ? WallCell.SoilRight
-                : WallCell.SoilLeft;
+                ? WallCell.BridgeRight
+                : WallCell.BridgeLeft
+              : rock
+                ? isRight
+                  ? WallCell.RockRight
+                  : WallCell.RockLeft
+                : isRight
+                  ? WallCell.SoilRight
+                  : WallCell.SoilLeft;
             this.writeWallUV(this.quadStart[i] + k, cell, isRight);
           }
         }

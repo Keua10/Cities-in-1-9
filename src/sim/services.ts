@@ -15,6 +15,7 @@ import { AMENITY_SCORE_SCALE, ECONOMY, LOAD_SMOOTH, SERVICE_FIELD_MAX_DIST } fro
 import {
   FAC_INCINERATOR,
   FAC_CREMATORIUM,
+  NETWORK_WIDE_CHANNELS,
   ROAD_SERVICE_KINDS,
   serviceChannel,
   usesServiceBudget,
@@ -547,7 +548,11 @@ export class ServiceField {
       for (const f of this.facilities)
         if (serviceChannel(f.kind) === kind)
           widest = Math.max(widest, FACILITY_SPECS[f.kind].range);
-      const maxDist = Math.min(widest, SERVICE_FIELD_MAX_DIST, SERVICE_DIST_NONE - 1);
+      // 쓰레기처럼 도로망 전체를 맡는 채널은 끝까지 퍼진다. 거리 값은 254 에서 멈춘다(순서는 유지).
+      const networkWide = NETWORK_WIDE_CHANNELS.has(kind);
+      const maxDist = networkWide
+        ? Number.POSITIVE_INFINITY
+        : Math.min(widest, SERVICE_FIELD_MAX_DIST, SERVICE_DIST_NONE - 1);
 
       // 출발점: 시설 footprint 테두리에 맞닿은 도로 칸. 큐 항목 = (x, y, 시설).
       // 시설 목록 순서대로 넣으므로 동률에서도 칸마다 시설 순서가 항상 같다(결정론).
@@ -568,12 +573,13 @@ export class ServiceField {
           const tx = queue[i];
           const ty = queue[i + 1];
           const owner = queue[i + 2];
-          if (dist > FACILITY_SPECS[this.facilities[owner].kind].range) continue;
+          if (!networkWide && dist > FACILITY_SPECS[this.facilities[owner].kind].range) continue;
           for (const dir of DIRS) {
             const nx = tx + dir[0];
             const ny = ty + dir[1];
             if (!world.roadsConnected(tx, ty, nx, ny)) continue;
-            if (this.write(nx, ny, kind, dist, owner)) next.push(nx, ny, owner);
+            if (this.write(nx, ny, kind, Math.min(dist, SERVICE_DIST_NONE - 1), owner))
+              next.push(nx, ny, owner);
           }
         }
         queue = next;

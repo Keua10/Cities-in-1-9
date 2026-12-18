@@ -909,7 +909,8 @@ class CityBuilder {
         if (!this.road[i]) continue;
         const tx = this.ox + x;
         const ty = this.oy + y;
-        if (!canPlaceRoad(this.world, tx, ty).ok) {
+        // 생성 도시는 다리를 놓지 않는다(물 위 도로는 학생이 직접 놓는 다리만).
+        if (isWater(this.world.getTile(tx, ty)) || !canPlaceRoad(this.world, tx, ty).ok) {
           this.road[i] = 0;
           continue;
         }

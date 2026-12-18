@@ -184,12 +184,13 @@ check('도로 거리장·필수 서비스는 미연결 경계를 넘지 않는�
   assert.notEqual(road.distToJobs(x + 10, y), ROAD_DIST_UNREACHABLE);
   assert(service.ownerFor(x + 10, y + 1, 1, FAC_FIRE) >= 0);
 });
-check('물·예산 부족·드래그 종료는 가짜 연결을 남기지 않는다', () => {
+check('물은 다리로 건너고, 예산 부족·드래그 종료는 가짜 연결을 남기지 않는다', () => {
   const g = fixture();
   g.world.setTile(g.x + 2, g.y, Terrain.WaterShallow);
   g.drag(0, 0, 4, 0);
-  assert.equal(g.world.getBuild(g.x + 2, g.y), Build.None);
-  assert(!roadDistancesFrom(g.world, g.x, g.y, 10).has(tileKey(g.x + 4, g.y)));
+  // 2026-12-17: 물 위 도로 = 다리. 끊기지 않고 건너편까지 이어진다.
+  assert.equal(g.world.getBuild(g.x + 2, g.y), Build.Road);
+  assert(roadDistancesFrom(g.world, g.x, g.y, 10).has(tileKey(g.x + 4, g.y)));
   g.setMoney(0);
   g.drag(0, 0, 0, 3);
   assert.equal(g.world.getBuild(g.x, g.y + 1), Build.None);

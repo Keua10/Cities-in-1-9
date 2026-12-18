@@ -4,6 +4,7 @@ import { World } from '../../src/world/world';
 import { Build } from '../../src/world/build';
 import { ServiceField } from '../../src/sim/services';
 import { FAC_FIRE, FACILITY_SPECS } from '../../src/sim/facilities';
+import { FAC_INCINERATOR } from '../../src/sim/config/sanitation';
 
 /**
  * 2026-12-17 버그: 소방서 두 채를 붙여 지으면 한 채만 일했다.
@@ -44,4 +45,24 @@ s.power = null;
 
 // 범위 밖 건물은 여전히 커버 안 됨
 assert.equal(s.sharesFor(x + 200, y - 1, 1, FAC_FIRE).length, 0);
+// 쓰레기: 거리와 상관없이 도로로 이어지기만 하면 맡는다(테오타운 방식).
+const w2 = new World(0);
+const ax = w2.baseCx * CHUNK_SIZE + 2;
+const ay = w2.baseCy * CHUNK_SIZE + 40;
+for (let dx = 0; dx <= 110; dx++) w2.setBuild(ax + dx, ay, Build.Road, false);
+w2.placeFacility(ax, ay + 1, FAC_INCINERATOR, 0);
+const s2 = new ServiceField();
+s2.rebuild(w2);
+const far = ax + 100; // 시설 반경(64칸)보다 훨씬 멀다
+assert.ok(100 > FACILITY_SPECS[FAC_INCINERATOR].range);
+assert.equal(
+  s2.sharesFor(far, ay - 1, 1, FAC_INCINERATOR).length,
+  1,
+  '멀어도 이어져 있으면 쓰레기 수거',
+);
+assert.equal(s2.sharesFor(far, ay - 1, 1, FAC_FIRE).length, 0, '소방은 여전히 거리 제한');
+w2.setBuild(ax + 50, ay, Build.None, false);
+s2.rebuild(w2);
+assert.equal(s2.sharesFor(far, ay - 1, 1, FAC_INCINERATOR).length, 0, '도로가 끊기면 수거 안 됨');
+console.log('  쓰레기: 100칸 떨어져도 도로로 이어지면 수거, 끊기면 안 됨');
 console.log('Service share passed: adjacent stations split load, outage shifts load, range kept.');

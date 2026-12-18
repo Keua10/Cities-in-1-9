@@ -14,10 +14,10 @@ import {
   zoneOfCode,
 } from '../sim/buildings';
 import { facilitySpan } from '../sim/facilities';
-import { Build, DIRS } from './build';
+import { Build, BRIDGE_CLEARANCE, DIRS } from './build';
 import { continentHeight, generateContinentChunk } from './continent';
 import { defaultOrigin, type Origin } from './sites';
-import type { TerrainId } from './terrain';
+import { isWater, type TerrainId } from './terrain';
 
 /** 생성값과 달라진 칸만 담는 배열. OVERRIDE_NONE 인 칸은 "생성값 그대로". */
 export interface ChunkOverride {
@@ -631,6 +631,17 @@ export class World {
     if (zoneOfBuild(cur) >= 0) p.emptyPlots--;
     if (zoneOfBuild(value) >= 0) p.emptyPlots++;
     this.markDirty(p.key, byUser);
+
+    // 다리: 물 위 도로는 수면보다 한 단 높은 상판이다. 놓을 때 올리고 걷어 낼 때 내린다.
+    // 높이는 기존 지형 수정분(heightOverride)으로 저장되므로 불러오기에서도 그대로 남는다.
+    if ((value === Build.Road) !== (cur === Build.Road) && isWater(this.getTile(tx, ty))) {
+      const h = this.sampleHeight(tx, ty);
+      this.setHeight(
+        tx,
+        ty,
+        value === Build.Road ? h + BRIDGE_CLEARANCE : Math.max(0, h - BRIDGE_CLEARANCE),
+      );
+    }
   }
 
   /* ---------------- 3.1단계: 건물 ---------------- */
